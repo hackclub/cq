@@ -20,7 +20,10 @@ test("analytics aggregates CQ activity, reviews, Hertz, and orders", () => {
     products: [{ id: "kit", name: "Antenna kit", stock: 8, active: true }],
     ledgers: [{ id: "sub", userId: "maker", delta: 10, createdAt: "2026-10-21T09:00:00.000Z" }],
     activities: [{ id: "2026-10-21:maker", userId: "maker", day: "2026-10-21", createdAt: "2026-10-21T11:55:00.000Z", lastSeenAt: "2026-10-21T11:55:00.000Z" }],
-    fundingRequests: [{ id: "fund", status: "issued", requestedHertz: 25, approvedHertz: 20, updatedAt: "2026-10-21T10:00:00.000Z" }],
+    fundingRequests: [
+      { id: "fund", status: "issued", requestedHertz: 25, approvedHertz: 20, updatedAt: "2026-10-21T10:00:00.000Z" },
+      { id: "pending_fund", status: "approved_internal", requestedUsd: 30, review: { approvedUsd: 30 }, updatedAt: "2026-10-21T10:00:00.000Z" },
+    ],
   };
   const result = buildAnalytics(records, 7, now);
   assert.equal(result.activity.activeToday, 1);
@@ -33,6 +36,8 @@ test("analytics aggregates CQ activity, reviews, Hertz, and orders", () => {
   assert.equal(result.economy.spentAll, 10);
   assert.equal(result.economy.topItems[0].unitsSold, 1);
   assert.equal(result.funding.issuedAll, 1);
+  assert.equal(result.funding.pending, 1);
+  assert.equal(result.funding.approvedInRange, 1);
   assert.equal(result.inventory.lowStock, 1);
 });
 

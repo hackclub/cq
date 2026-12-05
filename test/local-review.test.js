@@ -181,7 +181,13 @@ test("organizer Hackatime diagnostics explain the stored baseline and unlogged d
 test("hardware funding is approved and issued before a final ship can enter review", async () => {
   const config = getConfig({ nodeEnv: "development", baseUrl: "http://localhost:3000", devAuthBypass: true, dataEncryptionKey: Buffer.alloc(32, 9).toString("base64"), adminEmails: "hardware@example.com" });
   const store = new LocalEncryptedStore(config, { memory: true });
-  const app = await createApp({ config, store, logger: { info() {}, error() {} } });
+  const notifications = [];
+  const slackNotifier = {
+    fundingSubmitted: () => notifications.push("submitted"),
+    fundingDecision: (_maker, _project, fundingRequest) => notifications.push(fundingRequest.status),
+    fundingIssued: () => notifications.push("issued"),
+  };
+  const app = await createApp({ config, store, slackNotifier, logger: { info() {}, error() {} } });
   const agent = request.agent(app);
   await agent.post("/auth/dev-login").type("form").send({ name: "Hardware reviewer", email: "hardware@example.com", return_to: "/app" });
   const user = (await store.list("user"))[0]; const initialHertz = user.hertz; const timestamp = "2026-09-01T00:00:00.000Z";
@@ -209,10 +215,31 @@ test("hardware funding is approved and issued before a final ship can enter revi
   const secondFundingReview = await secondAgent.get(`/admin/funding/${funding.id}`);
   const secondApprove = await secondAgent.post(`/admin/funding/${funding.id}/second-pass`).type("form").send({ _csrf: csrf(secondFundingReview.text), decision: "approved", approved_usd: "55", note_to_maker: "Looks buildable.", internal_note: "Confirmed." });
   assert.equal(secondApprove.status, 302);
-  assert.equal((await store.get("funding_request", funding.id)).status, "approved");
+  assert.equal((await store.get("funding_request", funding.id)).status, "approved_internal");
   assert.equal((await store.get("funding_request", funding.id)).review.approvedUsd, 55);
+  assert.equal((await store.get("project", "cq_hardware")).status, "funding_submitted");
   assert.deepEqual((await store.get("project", "cq_hardware")).fundedDesignJournalIds, ["log_hardware_design"]);
   assert.equal((await store.get("user", user.id)).hertz, initialHertz);
+  assert.deepEqual(notifications, ["submitted"]);
+  const pendingPage = await agent.get(`/app/projects/cq_hardware`);
+  assert.match(pendingPage.text, /Under review/);
+  assert.doesNotMatch(pendingPage.text, /Looks buildable\./);
+  const internalPage = await agent.get(`/admin/funding/${funding.id}`);
+  assert.match(internalPage.text, /Approved internally · submitted/);
+  const secondInternalPage = await secondAgent.get(`/admin/funding/${funding.id}`);
+  assert.doesNotMatch(secondInternalPage.text, /Mark approved and notify maker/);
+  const unauthorizedConfirm = await secondAgent.post(`/admin/funding/${funding.id}/approve`).type("form").send({ _csrf: csrf(secondInternalPage.text) });
+  assert.equal(unauthorizedConfirm.status, 302);
+  assert.equal((await store.get("funding_request", funding.id)).status, "approved_internal");
+  assert.deepEqual(notifications, ["submitted"]);
+  const confirmations = await Promise.all([
+    agent.post(`/admin/funding/${funding.id}/approve`).type("form").send({ _csrf: csrf(internalPage.text) }),
+    agent.post(`/admin/funding/${funding.id}/approve`).type("form").send({ _csrf: csrf(internalPage.text) }),
+  ]);
+  assert.deepEqual(confirmations.map((response) => response.status), [302, 302]);
+  assert.equal((await store.get("funding_request", funding.id)).status, "approved");
+  assert.equal((await store.get("project", "cq_hardware")).status, "funding_approved");
+  assert.deepEqual(notifications, ["submitted", "approved"]);
   const approvedPage = await agent.get(`/admin/funding/${funding.id}`);
   const issue = await agent.post(`/admin/funding/${funding.id}/issue`).type("form").send({ _csrf: csrf(approvedPage.text), hcb_grant_reference: "grant-123" });
   assert.equal(issue.status, 302);
@@ -220,6 +247,7 @@ test("hardware funding is approved and issued before a final ship can enter revi
   assert.equal((await store.get("project", "cq_hardware")).status, "funding_issued");
   assert.equal((await store.get("program_funding", `grant_${funding.id}`)).status, "issued");
   assert.equal((await store.get("program_funding", `grant_${funding.id}`)).issued, true);
+  assert.deepEqual(notifications, ["submitted", "approved", "issued"]);
 });
 
 test("hardware funding rejects a BOM above the documented design-time cap", async () => {

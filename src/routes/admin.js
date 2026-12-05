@@ -246,7 +246,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
         users: users.length,
         activeProjects: projects.filter((item) => !["archived", "approved"].includes(item.status)).length,
         pendingReviews: submissions.filter((item) => !item.decision && !["withdrawn", "error"].includes(item.phase)).length,
-        pendingFunding: fundingRequests.filter((item) => ["submitted", "under_review", "second_pass"].includes(item.status)).length,
+        pendingFunding: fundingRequests.filter((item) => ["submitted", "under_review", "second_pass", "approved_internal"].includes(item.status)).length,
         openOrders: orders.filter((item) => !["fulfilled", "cancelled"].includes(item.status)).length,
       },
       recentProjects: sortNewest(projects).slice(0, 8),
@@ -395,22 +395,53 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
     }
     const before = structuredClone(request); const timestamp = nowIso();
     const [project, maker] = await Promise.all([store.get("project", request.projectId), store.get("user", request.userId)]);
-    request.status = { approved: "approved", changes: "changes_requested", rejected: "rejected" }[decision];
+    request.status = { approved: "approved_internal", changes: "changes_requested", rejected: "rejected" }[decision];
     request.review = { decision, noteToMaker, internalNote, approvedUsd, criteria: request.firstPass.criteria, firstPass: request.firstPass, secondPass: { reviewerId: req.user.id, reviewerName: req.user.name, reviewedAt: timestamp, note: internalNote } };
     request.secondPass = request.review.secondPass; request.updatedAt = timestamp;
     await store.put("funding_request", request.id, request);
     if (decision === "approved") await recordProgramFunding(store, `grant_${request.id}`, { type: "hardware_grant", sourceId: request.id, projectId: request.projectId, generatedUsd: 0, allocatedUsd: approvedUsd, availableUsd: -approvedUsd, status: "allocated", issued: false });
     if (project) await store.put("project", project.id, {
       ...project,
-      status: { approved: "funding_approved", changes: "funding_changes", rejected: "funding_rejected" }[decision],
+      status: { approved: "funding_submitted", changes: "funding_changes", rejected: "funding_rejected" }[decision],
       fundedDesignJournalIds: decision === "approved" ? (request.designJournalIds || []) : [],
       updatedAt: timestamp,
     });
     await addReviewAction(store, { id: request.id, projectId: request.projectId }, req.user, `funding_second_pass_${decision}`, { fundingRequestId: request.id, noteToMaker, internalNote, approvedUsd });
     await writeAudit(store, req.user, { action: `funding.second_pass.${decision}`, entityType: "funding_request", entityId: request.id, summary: `Completed second pass for hardware funding for ${project?.title || request.projectId}.`, before, after: request, metadata: { decision, approvedUsd } });
-    if (maker && project) await notifier.fundingDecision?.(maker, project, request);
-    setFlash(res, "success", "Second pass confirmed and the participant was notified.");
+    if (decision !== "approved" && maker && project) await notifier.fundingDecision?.(maker, project, request);
+    setFlash(res, "success", decision === "approved" ? "Approved internally and submitted for program funding." : "Second pass confirmed and the participant was notified.");
     res.redirect(`/admin/funding/${request.id}`);
+  });
+
+  router.post("/funding/:id/approve", requirePermission("projects.review"), requireCsrf, async (req, res) => {
+    const grantIssuers = new Set((config.grantIssuerEmails.length ? config.grantIssuerEmails : config.adminEmails));
+    if (!grantIssuers.has(String(req.user.email || "").toLowerCase())) {
+      setFlash(res, "error", "Only an authorised grant issuer can confirm program funding.");
+      return res.redirect(`/admin/funding/${req.params.id}`);
+    }
+    const result = await store.withLock(`funding:${req.params.id}`, async () => {
+      const request = await store.get("funding_request", req.params.id);
+      if (!request) return "missing";
+      if (request.status !== "approved_internal") return "not_pending";
+      const timestamp = nowIso();
+      const [project, maker] = await Promise.all([store.get("project", request.projectId), store.get("user", request.userId)]);
+      const before = structuredClone(request);
+      request.status = "approved";
+      request.fundingReceivedAt = timestamp; request.fundingReceivedById = req.user.id; request.updatedAt = timestamp;
+      await store.put("funding_request", request.id, request);
+      if (project) await store.put("project", project.id, { ...project, status: "funding_approved", updatedAt: timestamp });
+      await addReviewAction(store, { id: request.id, projectId: request.projectId }, req.user, "funding_program_approved", { fundingRequestId: request.id });
+      await writeAudit(store, req.user, { action: "funding.program_approved", entityType: "funding_request", entityId: request.id, summary: `Confirmed program funding for ${project?.title || request.projectId}.`, before, after: request });
+      if (maker && project) await notifier.fundingDecision?.(maker, project, request);
+      return "approved";
+    });
+    if (result === "missing") return res.sendStatus(404);
+    if (result === "not_pending") {
+      setFlash(res, "error", "This funding request is not awaiting program funding.");
+      return res.redirect(`/admin/funding/${req.params.id}`);
+    }
+    setFlash(res, "success", "Program funding confirmed and the participant was notified.");
+    res.redirect(`/admin/funding/${req.params.id}`);
   });
 
   router.post("/funding/:id/issue", requirePermission("projects.review"), requireCsrf, async (req, res) => {
