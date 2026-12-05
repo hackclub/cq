@@ -80,7 +80,7 @@ export function statusLabel(status) {
 }
 
 export function participantStatusLabel(status) {
-  if (["submitted", "processing", "review", "under_review", "second_pass", "approved_internal"].includes(status)) return "Under review";
+  if (["submitted", "processing", "review", "under_review", "second_pass", "approved_internal", "awaiting_funding"].includes(status)) return "Under review";
   return statusLabel(status);
 }
 

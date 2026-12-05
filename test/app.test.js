@@ -270,12 +270,39 @@ test("participant, project, Ari, shop, and admin flows work end to end", async (
     technical_note: "Confirmed the antenna build, measurements, repository, and functional radio outcome.", time_note: "Approved the evidenced first hour.", note_to_maker: "Strong documented build.", internal_note: "Second pass confirmed.",
   });
   assert.equal(secondDecision.status, 302);
-  assert.equal((await store.get("project", projectPath.split("/").pop())).status, "approved");
+  assert.equal((await store.get("project", projectPath.split("/").pop())).status, "approved_internal");
+  assert.equal((await store.get("submission", submissions[0].id)).decision, "approved_internal");
   assert.equal((await store.list("review_action")).length, 3);
   const completedQueue = await secondAgent.get("/admin/reviews");
   assert.match(completedQueue.text, /Nothing is waiting for review right now/);
+  assert.equal((await store.list("user"))[0].hertz, 200);
+  assert.equal((await store.list("notification")).filter((notice) => notice.kind === "review.approved").length, 0);
+  const pendingProject = await agent.get(projectPath);
+  assert.match(pendingProject.text, /Under review/);
+  assert.doesNotMatch(pendingProject.text, /Strong documented build\./);
+  assert.equal((await agent.get(`${projectPath}/edit`)).status, 302);
+  assert.equal((await agent.post(`${projectPath}/submit`).type("form").send({ _csrf: csrf(pendingProject.text) })).status, 302);
+  assert.equal((await store.list("submission")).length, 1);
+  await agent.post(`${projectPath}/status`).type("form").send({ _csrf: csrf(pendingProject.text) });
+  assert.equal((await store.get("submission", submissions[0].id)).decision, "approved_internal");
+  const internalReview = await agent.get(`/admin/reviews/${submissions[0].id}`);
+  assert.match(internalReview.text, /Approved internally · submitted/);
+  const secondInternalReview = await secondAgent.get(`/admin/reviews/${submissions[0].id}`);
+  assert.doesNotMatch(secondInternalReview.text, /Confirm funding, approve and notify/);
+  const unauthorizedFunding = await secondAgent.post(`/admin/reviews/${submissions[0].id}/confirm-funding`).type("form").send({ _csrf: csrf(secondInternalReview.text) });
+  assert.equal(unauthorizedFunding.status, 302);
+  assert.equal((await store.get("submission", submissions[0].id)).decision, "approved_internal");
+  const fundingConfirmation = await Promise.all([
+    agent.post(`/admin/reviews/${submissions[0].id}/confirm-funding`).type("form").send({ _csrf: csrf(internalReview.text) }),
+    agent.post(`/admin/reviews/${submissions[0].id}/confirm-funding`).type("form").send({ _csrf: csrf(internalReview.text) }),
+  ]);
+  assert.deepEqual(fundingConfirmation.map((response) => response.status), [302, 302]);
+  assert.equal((await store.get("project", projectPath.split("/").pop())).status, "approved");
+  assert.equal((await store.get("submission", submissions[0].id)).decision, "approved");
+  assert.equal((await store.list("review_action")).length, 4);
   // The form caps approval at the 45 minutes actually evidenced in devlogs.
   assert.equal((await store.list("user"))[0].hertz, 203.75);
+  assert.equal((await store.list("notification")).filter((notice) => notice.kind === "review.approved").length, 1);
 
   const webhookBody = JSON.stringify({
     event: "review.approved",
@@ -297,6 +324,7 @@ test("participant, project, Ari, shop, and admin flows work end to end", async (
   assert.equal(webhook.body.duplicate, false);
   // The external event reconciles the same ledger entry instead of double-awarding it.
   assert.equal((await store.get("user", (await store.list("user"))[0].id)).hertz, 205);
+  assert.equal((await store.list("notification")).filter((notice) => notice.kind === "review.approved").length, 1);
 
   const shop = await agent.get("/app/shop");
   const shopToken = csrf(shop.text);

@@ -15,7 +15,10 @@ test("analytics aggregates CQ activity, reviews, Hertz, and orders", () => {
     ],
     projects: [{ id: "radio", userId: "maker", title: "Radio", status: "approved", createdAt: "2026-10-20T11:00:00.000Z" }],
     journals: [{ id: "log", projectId: "radio", minutes: 120, entryDate: "2026-10-21", createdAt: "2026-10-21T08:00:00.000Z" }],
-    submissions: [{ id: "sub", projectId: "radio", phase: "reviewed", decision: "approved", createdAt: "2026-10-20T12:00:00.000Z", updatedAt: "2026-10-21T09:00:00.000Z", review: { approved_hours: 2, reviewed_at: "2026-10-21T09:00:00.000Z" } }],
+    submissions: [
+      { id: "sub", projectId: "radio", phase: "reviewed", decision: "approved", createdAt: "2026-10-20T12:00:00.000Z", updatedAt: "2026-10-21T09:00:00.000Z", review: { approved_hours: 2, reviewed_at: "2026-10-21T09:00:00.000Z" } },
+      { id: "internal_sub", projectId: "radio", phase: "awaiting_funding", decision: "approved_internal", createdAt: "2026-10-20T12:00:00.000Z", updatedAt: "2026-10-21T09:00:00.000Z", review: { approved_hours: 1, reviewed_at: "2026-10-21T09:00:00.000Z" } },
+    ],
     orders: [{ id: "order", userId: "maker", status: "received", total: 10, items: [{ productId: "kit", name: "Antenna kit", price: 10, quantity: 1 }], createdAt: "2026-10-21T10:00:00.000Z" }],
     products: [{ id: "kit", name: "Antenna kit", stock: 8, active: true }],
     ledgers: [{ id: "sub", userId: "maker", delta: 10, createdAt: "2026-10-21T09:00:00.000Z" }],
@@ -31,6 +34,7 @@ test("analytics aggregates CQ activity, reviews, Hertz, and orders", () => {
   assert.equal(result.participation.signupsInRange, 1);
   assert.equal(result.projects.totalLoggedHours, 2);
   assert.equal(result.review.approvalRate, 100);
+  assert.equal(result.review.approvedInRange, 1);
   assert.equal(result.review.approvedHoursInRange, 2);
   assert.equal(result.economy.earnedAll, 10);
   assert.equal(result.economy.spentAll, 10);

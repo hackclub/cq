@@ -133,31 +133,36 @@ export async function applyAriEvent(store, payload, deliveryId) {
   const timestamp = nowIso();
   const event = String(payload.event ?? "");
   const submissions = await store.list("submission");
-  const submission = submissions
+  const matchedSubmission = submissions
     .filter((item) => item.externalId === payload.external_id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  if (!submission) return { handled: false, reason: "unknown_external_id" };
-  return store.withLock(`ari:${submission.id}`, async () => {
+  if (!matchedSubmission) return { handled: false, reason: "unknown_external_id" };
+  return store.withLock(`review:${matchedSubmission.id}`, async () => {
+    const submission = await store.get("submission", matchedSubmission.id);
+    if (!submission) return { handled: false, reason: "unknown_external_id" };
     const duplicate = await store.get("delivery", deliveryId);
     if (duplicate) return { handled: true, duplicate: true };
     await store.put("delivery", deliveryId, { id: deliveryId, event, payload, receivedAt: timestamp });
     const submissionBefore = structuredClone(submission);
+    const alreadyApproved = event === "review.approved" && submission.decision === "approved";
+    const internalApproval = event === "review.approved" && !alreadyApproved;
     const phase =
+      internalApproval ? "awaiting_funding" :
       event === "review.requeued" ? "review" :
       event === "review.reverted" ? "reverted" :
       event.startsWith("review.") && event !== "review.fraud" ? "reviewed" :
       submission.phase;
     submission.ariId = payload.id ?? submission.ariId;
     submission.phase = phase;
-    submission.decision = payload.decision ?? null;
-    submission.event = event;
-    submission.review = payload.review ?? payload.fraud ?? {};
+    submission.decision = internalApproval ? "approved_internal" : alreadyApproved ? "approved" : payload.decision ?? null;
+    submission.event = internalApproval ? "review.approved_internal" : event;
+    submission.review = event === "review.approved" ? { ...(submission.review || {}), ...(payload.review || {}) } : payload.review ?? payload.fraud ?? {};
     submission.lastError = null;
     submission.updatedAt = timestamp;
     await store.put("submission", submission.id, submission);
 
     const projectStatus = {
-      "review.approved": "approved",
+      "review.approved": internalApproval ? "approved_internal" : "approved",
       "review.changes": "needs_changes",
       "review.rejected": "rejected",
       "review.reverted": "building",
@@ -171,10 +176,17 @@ export async function applyAriEvent(store, payload, deliveryId) {
     }
 
     if (["review.approved", "review.changes", "review.rejected", "review.reverted", "review.requeued"].includes(event) && project) {
-      const approvedMinutes = event === "review.approved" ? Math.max(0, Number(payload.review?.approved_minutes ?? 0)) : 0;
-      const desiredHertz = project.track !== "hardware"
-        ? Math.round(((approvedMinutes * 5) / 60) * 100) / 100
-        : 0;
+      const approvedMinutes = alreadyApproved ? Math.max(0, Number(payload.review?.approved_minutes ?? 0)) : 0;
+      const desiredHertz = Math.round(((approvedMinutes * 5) / 60) * 100) / 100;
+      if (alreadyApproved) {
+        const fundingId = `hours_${submission.id}`;
+        const existingFunding = await store.get("program_funding", fundingId);
+        await store.put("program_funding", fundingId, {
+          id: fundingId, ...existingFunding, type: "approved_hours", sourceId: submission.id,
+          projectId: project.id, approvedMinutes, generatedUsd: desiredHertz,
+          allocatedUsd: 0, availableUsd: desiredHertz, status: "available", updatedAt: timestamp,
+        });
+      }
       const ledger = await store.get("ledger", submission.id);
       const previousHertz = Math.max(0, Number(ledger?.delta) || 0);
       const user = await store.get("user", project.userId);
@@ -201,7 +213,7 @@ export async function applyAriEvent(store, payload, deliveryId) {
     return {
       handled: true,
       duplicate: false,
-      event,
+      event: internalApproval || alreadyApproved ? null : event,
       projectId: project?.id ?? null,
       userId: project?.userId ?? null,
     };

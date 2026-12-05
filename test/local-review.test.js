@@ -250,6 +250,40 @@ test("hardware funding is approved and issued before a final ship can enter revi
   assert.deepEqual(notifications, ["submitted", "approved", "issued"]);
 });
 
+test("Unified funding confirms a hardware project and awards its approved build time", async () => {
+  const config = getConfig({ nodeEnv: "development", baseUrl: "http://localhost:3000", devAuthBypass: true, dataEncryptionKey: Buffer.alloc(32, 6).toString("base64"), adminEmails: "issuer@example.com" });
+  const store = new LocalEncryptedStore(config, { memory: true });
+  const notifications = [];
+  const app = await createApp({
+    config, store,
+    githubClient: { repository: async () => ({ available: false, error: "Unavailable" }) },
+    slackNotifier: { projectDecision: (_maker, _project, event) => notifications.push(event) },
+    logger: { info() {}, error() {} },
+  });
+  const issuer = request.agent(app);
+  await issuer.post("/auth/dev-login").type("form").send({ name: "Issuer", email: "issuer@example.com", return_to: "/admin" });
+  await store.put("user", "maker", { id: "maker", name: "Maker", email: "maker@example.com", hertz: 0 });
+  await store.put("project", "hardware_final", {
+    id: "hardware_final", userId: "maker", title: "Receiver", track: "hardware", status: "approved_internal",
+    projectType: "radio-electronics", radioRelevance: "Receives amateur radio signals", repoUrl: "https://example.com/receiver",
+    hackatimeProjects: [], countryCode: "AU", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
+  });
+  await store.put("submission", "ship_hardware", {
+    id: "ship_hardware", projectId: "hardware_final", phase: "awaiting_funding", decision: "approved_internal",
+    review: { approved_minutes: 60, approved_hours: 1 }, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
+  });
+  const detail = await issuer.get("/admin/reviews/ship_hardware");
+  assert.match(detail.text, /Approved internally · submitted/);
+  assert.deepEqual(notifications, []);
+  const confirmed = await issuer.post("/admin/reviews/ship_hardware/confirm-funding").type("form").send({ _csrf: csrf(detail.text) });
+  assert.equal(confirmed.status, 302);
+  assert.equal((await store.get("submission", "ship_hardware")).decision, "approved");
+  assert.equal((await store.get("project", "hardware_final")).status, "approved");
+  assert.equal((await store.get("user", "maker")).hertz, 5);
+  assert.equal((await store.get("program_funding", "hours_ship_hardware")).generatedUsd, 5);
+  assert.deepEqual(notifications, ["review.approved"]);
+});
+
 test("hardware funding rejects a BOM above the documented design-time cap", async () => {
   const config = getConfig({ nodeEnv: "development", baseUrl: "http://localhost:3000", devAuthBypass: true, dataEncryptionKey: Buffer.alloc(32, 7).toString("base64"), adminEmails: "hardware@example.com" });
   const store = new LocalEncryptedStore(config, { memory: true });
