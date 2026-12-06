@@ -124,8 +124,12 @@ async function submittedJournal(store, journalId) {
   return (await store.list("submission")).some((item) => {
     if (!(item.journalIds || []).includes(journalId)) return false;
     if (!Array.isArray(item.journalSnapshots)) return true;
-    return (!item.decision || item.decision === "approved_internal") && !["withdrawn", "error"].includes(item.phase);
+    return (!item.decision || isPendingFinalApproval(item.decision)) && !["withdrawn", "error"].includes(item.phase);
   });
+}
+
+function isPendingFinalApproval(status) {
+  return ["project_approved_internal", "submitted_to_unified"].includes(status);
 }
 
 function hackatimeActivity(project, journals, hackatime) {
@@ -358,9 +362,9 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
         { hasPriorSubmission: projectDetails.submissions.length > 0 },
       ),
       ariConfigured: ariClient.configured(),
-      projectLocked: ["submitted", "approved_internal"].includes(project.status),
+      projectLocked: project.status === "submitted" || isPendingFinalApproval(project.status),
       lockedJournalIds: [...new Set(projectDetails.submissions.flatMap((item) => {
-        const locksEvidence = !Array.isArray(item.journalSnapshots) || ((!item.decision || item.decision === "approved_internal") && !["withdrawn", "error"].includes(item.phase));
+        const locksEvidence = !Array.isArray(item.journalSnapshots) || ((!item.decision || isPendingFinalApproval(item.decision)) && !["withdrawn", "error"].includes(item.phase));
         return locksEvidence ? item.journalIds || [] : [];
       }))],
       country,
@@ -373,7 +377,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
   router.get("/:id/edit", async (req, res) => {
     const project = await ownedProject(store, req.params.id, req.user.id);
     if (!project) return res.sendStatus(404);
-    if (["submitted", "approved_internal"].includes(project.status)) {
+    if (project.status === "submitted" || isPendingFinalApproval(project.status)) {
       setFlash(res, "error", "This shipped version is locked while it is being reviewed.");
       return res.redirect(`/app/projects/${project.id}`);
     }
@@ -388,7 +392,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
   router.post("/:id/edit", requireCsrf, async (req, res) => {
     const project = await ownedProject(store, req.params.id, req.user.id);
     if (!project) return res.sendStatus(404);
-    if (["submitted", "approved_internal"].includes(project.status)) {
+    if (project.status === "submitted" || isPendingFinalApproval(project.status)) {
       setFlash(res, "error", "This shipped version is locked while it is being reviewed.");
       return res.redirect(`/app/projects/${project.id}`);
     }
@@ -503,7 +507,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
   router.post("/:id/archive", requireCsrf, async (req, res) => {
     const project = await ownedProject(store, req.params.id, req.user.id);
     if (!project) return res.sendStatus(404);
-    if (["submitted", "approved_internal"].includes(project.status)) {
+    if (project.status === "submitted" || isPendingFinalApproval(project.status)) {
       setFlash(res, "error", "Withdraw the open review before archiving this project.");
       return res.redirect(`/app/projects/${project.id}`);
     }
@@ -602,7 +606,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
       setFlash(res, "error", "A denied project cannot be resubmitted unless an organizer reopens it.");
       return res.redirect(`/app/projects/${project.id}#submission`);
     }
-    if (["submitted", "approved_internal"].includes(project.status)) {
+    if (project.status === "submitted" || isPendingFinalApproval(project.status)) {
       setFlash(res, "error", "This project already has an open review.");
       return res.redirect(`/app/projects/${project.id}#submission`);
     }
@@ -730,7 +734,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
       setFlash(res, "error", "This project has not been submitted for review yet.");
       return res.redirect(`/app/projects/${project.id}#submission`);
     }
-    if (!ariClient.configured() || !submission.ariId || ["approved_internal", "approved"].includes(submission.decision)) {
+    if (!ariClient.configured() || !submission.ariId || submission.decision === "approved" || isPendingFinalApproval(submission.decision)) {
       setFlash(res, "success", "Your latest review status is already up to date.");
       return res.redirect(`/app/projects/${project.id}#submission`);
     }
@@ -743,7 +747,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
       }
       await store.withLock(`review:${submission.id}`, async () => {
         const current = await store.get("submission", submission.id);
-        if (!current || ["approved_internal", "approved"].includes(current.decision)) return;
+        if (!current || current.decision === "approved" || isPendingFinalApproval(current.decision)) return;
         current.ariId = result.body.id ?? current.ariId;
         current.phase = result.body.phase;
         current.decision = result.body.decision ?? null;
@@ -761,7 +765,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
   router.post("/:id/withdraw", requireCsrf, async (req, res) => {
     const project = await ownedProject(store, req.params.id, req.user.id);
     if (!project) return res.sendStatus(404);
-    if (project.status === "approved_internal") {
+    if (isPendingFinalApproval(project.status)) {
       setFlash(res, "error", "This review has finished and is awaiting funding.");
       return res.redirect(`/app/projects/${project.id}#submission`);
     }

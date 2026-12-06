@@ -264,18 +264,23 @@ test("Unified funding confirms a hardware project and awards its approved build 
   await issuer.post("/auth/dev-login").type("form").send({ name: "Issuer", email: "issuer@example.com", return_to: "/admin" });
   await store.put("user", "maker", { id: "maker", name: "Maker", email: "maker@example.com", hertz: 0 });
   await store.put("project", "hardware_final", {
-    id: "hardware_final", userId: "maker", title: "Receiver", track: "hardware", status: "approved_internal",
+    id: "hardware_final", userId: "maker", title: "Receiver", track: "hardware", status: "project_approved_internal",
     projectType: "radio-electronics", radioRelevance: "Receives amateur radio signals", repoUrl: "https://example.com/receiver",
     hackatimeProjects: [], countryCode: "AU", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
   });
   await store.put("submission", "ship_hardware", {
-    id: "ship_hardware", projectId: "hardware_final", phase: "awaiting_funding", decision: "approved_internal",
+    id: "ship_hardware", projectId: "hardware_final", phase: "awaiting_unified", decision: "project_approved_internal",
     review: { approved_minutes: 60, approved_hours: 1 }, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
   });
   const detail = await issuer.get("/admin/reviews/ship_hardware");
-  assert.match(detail.text, /Approved internally · submitted/);
+  assert.match(detail.text, /Approved internally/);
   assert.deepEqual(notifications, []);
-  const confirmed = await issuer.post("/admin/reviews/ship_hardware/confirm-funding").type("form").send({ _csrf: csrf(detail.text) });
+  const recorded = await issuer.post("/admin/reviews/ship_hardware/submit-to-unified").type("form").send({ _csrf: csrf(detail.text) });
+  assert.equal(recorded.status, 302);
+  assert.equal((await store.get("submission", "ship_hardware")).decision, "submitted_to_unified");
+  assert.deepEqual(notifications, []);
+  const submitted = await issuer.get("/admin/reviews/ship_hardware");
+  const confirmed = await issuer.post("/admin/reviews/ship_hardware/confirm-funding").type("form").send({ _csrf: csrf(submitted.text) });
   assert.equal(confirmed.status, 302);
   assert.equal((await store.get("submission", "ship_hardware")).decision, "approved");
   assert.equal((await store.get("project", "hardware_final")).status, "approved");

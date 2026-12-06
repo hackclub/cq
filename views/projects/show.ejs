@@ -70,13 +70,13 @@
         <% } else { %>
           <div class="ready-banner"><span>✓</span><div><strong>Ready to ship</strong><p>Your project has everything it needs to ship.</p></div></div>
         <% } %>
-        <% if (submissions.length) { const latest = submissions[0]; %>
+        <% if (submissions.length) { const latest = submissions[0]; const awaitingFinalFunding = ['project_approved_internal', 'submitted_to_unified'].includes(latest.decision); %>
           <div class="submission-status">
             <div><small>LATEST SUBMISSION</small><strong><%= participantStatusLabel(latest.phase) %></strong><span><%= latest.ariId || 'CQ review queue' %></span></div>
-            <div><small>DECISION</small><strong><%= latest.decision && latest.decision !== 'approved_internal' ? statusLabel(latest.decision) : 'Pending' %></strong><span><%= formatDateTime(latest.updatedAt) %></span></div>
+            <div><small>DECISION</small><strong><%= latest.decision && !awaitingFinalFunding ? statusLabel(latest.decision) : 'Pending' %></strong><span><%= formatDateTime(latest.updatedAt) %></span></div>
           </div>
           <% if (latest.lastError) { %><p class="inline-error"><%= latest.lastError %></p><% } %>
-          <% if (latest.review && latest.decision !== 'approved_internal') { const review = latest.review; %>
+          <% if (latest.review && !awaitingFinalFunding) { const review = latest.review; %>
             <% if (review.note_to_maker) { %><blockquote><strong>Reviewer note</strong><p><%= review.note_to_maker %></p></blockquote><% } %>
             <% if (review.approved_hours !== undefined) { %><p class="approval-total"><strong><%= review.approved_hours %> approved hours</strong><%= project.track === 'software' ? ' · rewarded at 5 hertz per approved hour' : ' · final hardware build review complete' %></p><% } %>
           <% } %>
@@ -84,10 +84,10 @@
         <div class="button-row">
           <form method="post" action="/app/projects/<%= project.id %>/submit" data-confirm="Submit this project for review?">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="button button-primary" type="submit" <%= readiness.errors.length || project.status === 'approved_internal' || (project.track === 'hardware' && project.status !== 'funding_issued') ? 'disabled' : '' %>><%= submissions.length ? 'Ship project update' : 'Ship project' %></button>
+            <button class="button button-primary" type="submit" <%= readiness.errors.length || ['project_approved_internal', 'submitted_to_unified'].includes(project.status) || (project.track === 'hardware' && project.status !== 'funding_issued') ? 'disabled' : '' %>><%= submissions.length ? 'Ship project update' : 'Ship project' %></button>
           </form>
           <% if (submissions.length) { %>
-            <% if (ariConfigured && submissions[0].ariId && !['approved_internal', 'approved'].includes(submissions[0].decision)) { %><form method="post" action="/app/projects/<%= project.id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button-ghost" type="submit">Refresh status</button></form><% } %>
+            <% if (ariConfigured && submissions[0].ariId && !['project_approved_internal', 'submitted_to_unified', 'approved'].includes(submissions[0].decision)) { %><form method="post" action="/app/projects/<%= project.id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button-ghost" type="submit">Refresh status</button></form><% } %>
             <% if (['processing', 'review', 'under_review', 'second_pass'].includes(submissions[0].phase) && !submissions[0].decision) { %>
               <form method="post" action="/app/projects/<%= project.id %>/withdraw" data-confirm="Withdraw this open review submission?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button-danger" type="submit">Withdraw</button></form>
             <% } %>

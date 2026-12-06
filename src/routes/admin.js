@@ -1080,8 +1080,8 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
         ? Math.min(loggedMinutes, Math.max(0, Object.values(perJournalMinutes).some((value) => value > 0) ? Object.values(perJournalMinutes).reduce((sum, value) => sum + value, 0) : Math.round(Number(req.body.approved_minutes) || 0)))
         : 0;
       const timestamp = nowIso();
-      submission.phase = decision === "approved" ? "awaiting_funding" : "reviewed";
-      submission.decision = decision === "approved" ? "approved_internal" : decision;
+      submission.phase = decision === "approved" ? "awaiting_unified" : "reviewed";
+      submission.decision = decision === "approved" ? "project_approved_internal" : decision;
       submission.event = `review.${submission.decision}`;
       submission.review = {
         ...(submission.review || {}), approved_minutes: approvedMinutes,
@@ -1095,7 +1095,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
       submission.assignedReviewerId = req.user.id;
       submission.updatedAt = timestamp;
       await store.put("submission", submission.id, submission);
-      project.status = { approved: "approved_internal", changes: "needs_changes", rejected: "rejected" }[decision];
+      project.status = { approved: "project_approved_internal", changes: "needs_changes", rejected: "rejected" }[decision];
       project.updatedAt = timestamp;
       await store.put("project", project.id, project);
 
@@ -1126,8 +1126,47 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
       });
       if (decision !== "approved" && maker) await notifier.projectDecision(maker, project, submission.event, submission.review);
     });
-    setFlash(res, "success", decision === "approved" ? "Approved internally and submitted to Unified. The participant has not been notified." : "Second pass saved and the participant was notified.");
+    setFlash(res, "success", decision === "approved" ? "Approved internally. Record Unified submission after it has been sent." : "Second pass saved and the participant was notified.");
     res.redirect(`/admin/reviews/${submission.id}`);
+  });
+
+  router.post("/reviews/:id/submit-to-unified", requirePermission("projects.review"), requireCsrf, async (req, res) => {
+    if (!hasPermission(req.user, "users.manage")) {
+      setFlash(res, "error", "Only an administrator can record Unified submission.");
+      return res.redirect(`/admin/reviews/${req.params.id}`);
+    }
+    const result = await store.withLock(`review:${req.params.id}`, async () => {
+      const submission = await store.get("submission", req.params.id);
+      if (!submission) return "missing";
+      if (submission.decision !== "project_approved_internal" || submission.phase !== "awaiting_unified") return "not_pending";
+      const project = await store.get("project", submission.projectId);
+      if (!project) return "missing";
+      const before = structuredClone(submission);
+      const timestamp = nowIso();
+      submission.decision = "submitted_to_unified";
+      submission.phase = "awaiting_funding";
+      submission.submittedToUnifiedAt = timestamp;
+      submission.submittedToUnifiedById = req.user.id;
+      submission.updatedAt = timestamp;
+      await store.put("submission", submission.id, submission);
+      project.status = "submitted_to_unified";
+      project.updatedAt = timestamp;
+      await store.put("project", project.id, project);
+      await addReviewAction(store, submission, req.user, "submitted_to_unified");
+      await writeAudit(store, req.user, {
+        action: "review.submitted_to_unified", entityType: "submission", entityId: submission.id,
+        summary: `Recorded Unified submission for ${project.title}.`, before, after: submission,
+        metadata: { projectId: project.id },
+      });
+      return "submitted";
+    });
+    if (result === "missing") return res.sendStatus(404);
+    if (result === "not_pending") {
+      setFlash(res, "error", "This review is not awaiting Unified submission.");
+      return res.redirect(`/admin/reviews/${req.params.id}`);
+    }
+    setFlash(res, "success", "Unified submission recorded. The project is awaiting funding.");
+    res.redirect(`/admin/reviews/${req.params.id}`);
   });
 
   router.post("/reviews/:id/confirm-funding", requirePermission("projects.review"), requireCsrf, async (req, res) => {
@@ -1138,7 +1177,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
     const result = await store.withLock(`review:${req.params.id}`, async () => {
       const submission = await store.get("submission", req.params.id);
       if (!submission) return "missing";
-      if (submission.decision !== "approved_internal" || submission.phase !== "awaiting_funding") return "not_pending";
+      if (submission.decision !== "submitted_to_unified" || submission.phase !== "awaiting_funding") return "not_pending";
       const project = await store.get("project", submission.projectId);
       if (!project) return "missing_project";
       const maker = await store.get("user", project.userId);

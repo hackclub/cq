@@ -146,23 +146,24 @@ export async function applyAriEvent(store, payload, deliveryId) {
     const submissionBefore = structuredClone(submission);
     const alreadyApproved = event === "review.approved" && submission.decision === "approved";
     const internalApproval = event === "review.approved" && !alreadyApproved;
+    const submittedToUnified = internalApproval && submission.decision === "submitted_to_unified";
     const phase =
-      internalApproval ? "awaiting_funding" :
+      internalApproval ? submittedToUnified ? "awaiting_funding" : "awaiting_unified" :
       event === "review.requeued" ? "review" :
       event === "review.reverted" ? "reverted" :
       event.startsWith("review.") && event !== "review.fraud" ? "reviewed" :
       submission.phase;
     submission.ariId = payload.id ?? submission.ariId;
     submission.phase = phase;
-    submission.decision = internalApproval ? "approved_internal" : alreadyApproved ? "approved" : payload.decision ?? null;
-    submission.event = internalApproval ? "review.approved_internal" : event;
+    submission.decision = internalApproval ? submittedToUnified ? "submitted_to_unified" : "project_approved_internal" : alreadyApproved ? "approved" : payload.decision ?? null;
+    submission.event = internalApproval ? `review.${submission.decision}` : event;
     submission.review = event === "review.approved" ? { ...(submission.review || {}), ...(payload.review || {}) } : payload.review ?? payload.fraud ?? {};
     submission.lastError = null;
     submission.updatedAt = timestamp;
     await store.put("submission", submission.id, submission);
 
     const projectStatus = {
-      "review.approved": internalApproval ? "approved_internal" : "approved",
+      "review.approved": internalApproval ? submission.decision : "approved",
       "review.changes": "needs_changes",
       "review.rejected": "rejected",
       "review.reverted": "building",

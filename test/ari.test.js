@@ -38,9 +38,16 @@ test("Ari approval waits for funding without awarding hertz or notifying", async
   assert.equal(result.event, null);
   await applyAriEvent(store, approved, "delivery_1");
   assert.equal((await store.get("user", "user_1")).hertz, 2);
-  assert.equal((await store.get("project", "cq_1")).status, "approved_internal");
-  assert.equal((await store.get("submission", "ship_1")).decision, "approved_internal");
+  assert.equal((await store.get("project", "cq_1")).status, "project_approved_internal");
+  assert.equal((await store.get("submission", "ship_1")).decision, "project_approved_internal");
   assert.equal((await store.list("audit")).length, 1);
+
+  const internal = await store.get("submission", "ship_1");
+  await store.put("submission", "ship_1", { ...internal, phase: "awaiting_funding", decision: "submitted_to_unified" });
+  const again = await applyAriEvent(store, approved, "delivery_3");
+  assert.equal(again.event, null);
+  assert.equal((await store.get("submission", "ship_1")).decision, "submitted_to_unified");
+  assert.equal((await store.get("user", "user_1")).hertz, 2);
 
   await applyAriEvent(store, {
     event: "review.reverted",
@@ -51,5 +58,5 @@ test("Ari approval waits for funding without awarding hertz or notifying", async
   }, "delivery_2");
   assert.equal((await store.get("user", "user_1")).hertz, 2);
   assert.equal((await store.get("project", "cq_1")).status, "building");
-  assert.equal((await store.list("audit")).length, 2);
+  assert.equal((await store.list("audit")).length, 3);
 });

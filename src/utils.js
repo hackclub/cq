@@ -74,13 +74,15 @@ export function readFlash(req, res) {
 
 export function statusLabel(status) {
   if (status === "approved_internal") return "Approved internally · submitted";
+  if (status === "project_approved_internal") return "Approved internally";
+  if (status === "submitted_to_unified") return "Submitted to Unified";
   return String(status ?? "draft")
     .replace(/[._]+/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export function participantStatusLabel(status) {
-  if (["submitted", "processing", "review", "under_review", "second_pass", "approved_internal", "awaiting_funding"].includes(status)) return "Under review";
+  if (["submitted", "processing", "review", "under_review", "second_pass", "approved_internal", "project_approved_internal", "submitted_to_unified", "awaiting_unified", "awaiting_funding"].includes(status)) return "Under review";
   return statusLabel(status);
 }
 

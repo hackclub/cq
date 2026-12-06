@@ -17,7 +17,7 @@ test("analytics aggregates CQ activity, reviews, Hertz, and orders", () => {
     journals: [{ id: "log", projectId: "radio", minutes: 120, entryDate: "2026-10-21", createdAt: "2026-10-21T08:00:00.000Z" }],
     submissions: [
       { id: "sub", projectId: "radio", phase: "reviewed", decision: "approved", createdAt: "2026-10-20T12:00:00.000Z", updatedAt: "2026-10-21T09:00:00.000Z", review: { approved_hours: 2, reviewed_at: "2026-10-21T09:00:00.000Z" } },
-      { id: "internal_sub", projectId: "radio", phase: "awaiting_funding", decision: "approved_internal", createdAt: "2026-10-20T12:00:00.000Z", updatedAt: "2026-10-21T09:00:00.000Z", review: { approved_hours: 1, reviewed_at: "2026-10-21T09:00:00.000Z" } },
+      { id: "internal_sub", projectId: "radio", phase: "awaiting_funding", decision: "submitted_to_unified", createdAt: "2026-10-20T12:00:00.000Z", updatedAt: "2026-10-21T09:00:00.000Z", review: { approved_hours: 1, reviewed_at: "2026-10-21T09:00:00.000Z" } },
     ],
     orders: [{ id: "order", userId: "maker", status: "received", total: 10, items: [{ productId: "kit", name: "Antenna kit", price: 10, quantity: 1 }], createdAt: "2026-10-21T10:00:00.000Z" }],
     products: [{ id: "kit", name: "Antenna kit", stock: 8, active: true }],

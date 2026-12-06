@@ -76,7 +76,7 @@ export function buildAnalytics(records, days, now = new Date()) {
     ["Bought something", buyerIds.size],
   ].map(([label, count], index, all) => ({ label, count, pctOfSignups: pct(count, participantUsers.length), pctOfPrevious: index ? pct(count, all[index - 1][1]) : null }));
   const statusCounts = Object.entries(projects.reduce((counts, project) => ({ ...counts, [project.status || "unknown"]: (counts[project.status || "unknown"] || 0) + 1 }), {})).map(([status, count]) => ({ status, count }));
-  const decided = submissions.filter((submission) => submission.decision && submission.decision !== "approved_internal");
+  const decided = submissions.filter((submission) => submission.decision && !["project_approved_internal", "submitted_to_unified"].includes(submission.decision));
   const decisionDate = (submission) => submission.decision === "approved" ? submission.fundingReceivedAt || submission.review?.reviewed_at || submission.updatedAt : submission.review?.reviewed_at || submission.updatedAt;
   const decidedRange = decided.filter((submission) => isInRange(decisionDate(submission), since));
   const pending = submissions.filter((submission) => !submission.decision && !["withdrawn", "error"].includes(submission.phase));
