@@ -76,10 +76,11 @@ export function buildAnalytics(records, days, now = new Date()) {
     ["Bought something", buyerIds.size],
   ].map(([label, count], index, all) => ({ label, count, pctOfSignups: pct(count, participantUsers.length), pctOfPrevious: index ? pct(count, all[index - 1][1]) : null }));
   const statusCounts = Object.entries(projects.reduce((counts, project) => ({ ...counts, [project.status || "unknown"]: (counts[project.status || "unknown"] || 0) + 1 }), {})).map(([status, count]) => ({ status, count }));
-  const decided = submissions.filter((submission) => submission.decision);
-  const decidedRange = decided.filter((submission) => isInRange(submission.review?.reviewed_at || submission.updatedAt, since));
+  const decided = submissions.filter((submission) => submission.decision && !["project_approved_internal", "submitted_to_unified"].includes(submission.decision));
+  const decisionDate = (submission) => submission.decision === "approved" ? submission.fundingReceivedAt || submission.review?.reviewed_at || submission.updatedAt : submission.review?.reviewed_at || submission.updatedAt;
+  const decidedRange = decided.filter((submission) => isInRange(decisionDate(submission), since));
   const pending = submissions.filter((submission) => !submission.decision && !["withdrawn", "error"].includes(submission.phase));
-  const decisionSeconds = decidedRange.map((submission) => (time(submission.review?.reviewed_at || submission.updatedAt) - time(submission.createdAt)) / 1000).filter((value) => value >= 0);
+  const decisionSeconds = decidedRange.map((submission) => (time(decisionDate(submission)) - time(submission.createdAt)) / 1000).filter((value) => value >= 0);
   const approvedHours = (submission) => Number(submission.review?.approved_hours) || Number(submission.review?.approved_minutes) / 60 || 0;
   const approvedHoursAll = sum(approvedSubmissions, approvedHours);
   const earnedAll = sum(ledgers.filter((ledger) => Number(ledger.delta) > 0), (ledger) => ledger.delta);

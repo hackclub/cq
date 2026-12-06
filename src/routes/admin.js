@@ -945,6 +945,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
       reviewers,
       github,
       loggedMinutes: reviewMinutes(reviewJournals),
+      canConfirmFunding: hasPermission(req.user, "users.manage"),
     });
   });
 
@@ -1079,9 +1080,9 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
         ? Math.min(loggedMinutes, Math.max(0, Object.values(perJournalMinutes).some((value) => value > 0) ? Object.values(perJournalMinutes).reduce((sum, value) => sum + value, 0) : Math.round(Number(req.body.approved_minutes) || 0)))
         : 0;
       const timestamp = nowIso();
-      submission.phase = "reviewed";
-      submission.decision = decision;
-      submission.event = `review.${decision === "changes" ? "changes" : decision}`;
+      submission.phase = decision === "approved" ? "awaiting_unified" : "reviewed";
+      submission.decision = decision === "approved" ? "project_approved_internal" : decision;
+      submission.event = `review.${submission.decision}`;
       submission.review = {
         ...(submission.review || {}), approved_minutes: approvedMinutes,
         approved_hours: Math.round((approvedMinutes / 60) * 100) / 100,
@@ -1094,21 +1095,13 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
       submission.assignedReviewerId = req.user.id;
       submission.updatedAt = timestamp;
       await store.put("submission", submission.id, submission);
-      project.status = { approved: "approved", changes: "needs_changes", rejected: "rejected" }[decision];
+      project.status = { approved: "project_approved_internal", changes: "needs_changes", rejected: "rejected" }[decision];
       project.updatedAt = timestamp;
       await store.put("project", project.id, project);
 
       const existingLedger = await store.get("ledger", submission.id);
-      // Hardware funding is a separate pre-build grant. Final review still rewards
-      // the documented assembly and build time as spendable Hertz.
-      const desiredHertz = decision === "approved"
-        ? Math.round(((approvedMinutes * 5) / 60) * 100) / 100
-        : 0;
-      if (decision === "approved") await recordProgramFunding(store, `hours_${submission.id}`, {
-        type: "approved_hours", sourceId: submission.id, projectId: project.id,
-        approvedMinutes, generatedUsd: desiredHertz, allocatedUsd: 0,
-        availableUsd: desiredHertz, status: "available", createdAt: timestamp,
-      });
+      // Final review time becomes spendable Hertz after Unified funding arrives.
+      const desiredHertz = 0;
       const previousHertz = Math.max(0, Number(existingLedger?.delta) || 0);
       const maker = await store.get("user", project.userId);
       if (maker && desiredHertz !== previousHertz) {
@@ -1131,10 +1124,112 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
         before: submissionBefore, after: submission,
         metadata: { projectId: project.id, approvedMinutes, previousHertz, awardedHertz: desiredHertz },
       });
-      if (maker) await notifier.projectDecision(maker, project, submission.event, submission.review);
+      if (decision !== "approved" && maker) await notifier.projectDecision(maker, project, submission.event, submission.review);
     });
-    setFlash(res, "success", "Second pass saved and the participant was notified.");
+    setFlash(res, "success", decision === "approved" ? "Approved internally. Record Unified submission after it has been sent." : "Second pass saved and the participant was notified.");
     res.redirect(`/admin/reviews/${submission.id}`);
+  });
+
+  router.post("/reviews/:id/submit-to-unified", requirePermission("projects.review"), requireCsrf, async (req, res) => {
+    if (!hasPermission(req.user, "users.manage")) {
+      setFlash(res, "error", "Only an administrator can record Unified submission.");
+      return res.redirect(`/admin/reviews/${req.params.id}`);
+    }
+    const result = await store.withLock(`review:${req.params.id}`, async () => {
+      const submission = await store.get("submission", req.params.id);
+      if (!submission) return "missing";
+      if (submission.decision !== "project_approved_internal" || submission.phase !== "awaiting_unified") return "not_pending";
+      const project = await store.get("project", submission.projectId);
+      if (!project) return "missing";
+      const before = structuredClone(submission);
+      const timestamp = nowIso();
+      submission.decision = "submitted_to_unified";
+      submission.phase = "awaiting_funding";
+      submission.submittedToUnifiedAt = timestamp;
+      submission.submittedToUnifiedById = req.user.id;
+      submission.updatedAt = timestamp;
+      await store.put("submission", submission.id, submission);
+      project.status = "submitted_to_unified";
+      project.updatedAt = timestamp;
+      await store.put("project", project.id, project);
+      await addReviewAction(store, submission, req.user, "submitted_to_unified");
+      await writeAudit(store, req.user, {
+        action: "review.submitted_to_unified", entityType: "submission", entityId: submission.id,
+        summary: `Recorded Unified submission for ${project.title}.`, before, after: submission,
+        metadata: { projectId: project.id },
+      });
+      return "submitted";
+    });
+    if (result === "missing") return res.sendStatus(404);
+    if (result === "not_pending") {
+      setFlash(res, "error", "This review is not awaiting Unified submission.");
+      return res.redirect(`/admin/reviews/${req.params.id}`);
+    }
+    setFlash(res, "success", "Unified submission recorded. The project is awaiting funding.");
+    res.redirect(`/admin/reviews/${req.params.id}`);
+  });
+
+  router.post("/reviews/:id/confirm-funding", requirePermission("projects.review"), requireCsrf, async (req, res) => {
+    if (!hasPermission(req.user, "users.manage")) {
+      setFlash(res, "error", "Only an administrator can confirm Unified funding.");
+      return res.redirect(`/admin/reviews/${req.params.id}`);
+    }
+    const result = await store.withLock(`review:${req.params.id}`, async () => {
+      const submission = await store.get("submission", req.params.id);
+      if (!submission) return "missing";
+      if (submission.decision !== "submitted_to_unified" || submission.phase !== "awaiting_funding") return "not_pending";
+      const project = await store.get("project", submission.projectId);
+      if (!project) return "missing_project";
+      const maker = await store.get("user", project.userId);
+      const before = structuredClone(submission);
+      const timestamp = nowIso();
+      const approvedMinutes = Math.max(0, Number(submission.review?.approved_minutes) || 0);
+      const desiredHertz = Math.round(((approvedMinutes * 5) / 60) * 100) / 100;
+      const existingLedger = await store.get("ledger", submission.id);
+      const previousHertz = Math.max(0, Number(existingLedger?.delta) || 0);
+      submission.phase = "reviewed";
+      submission.decision = "approved";
+      submission.event = "review.approved";
+      submission.fundingReceivedAt = timestamp;
+      submission.fundingReceivedById = req.user.id;
+      submission.updatedAt = timestamp;
+      await store.put("submission", submission.id, submission);
+      project.status = "approved";
+      project.updatedAt = timestamp;
+      await store.put("project", project.id, project);
+      await recordProgramFunding(store, `hours_${submission.id}`, {
+        type: "approved_hours", sourceId: submission.id, projectId: project.id,
+        approvedMinutes, generatedUsd: desiredHertz, allocatedUsd: 0,
+        availableUsd: desiredHertz, status: "available", createdAt: timestamp,
+      });
+      if (maker && desiredHertz !== previousHertz) {
+        maker.hertz = Math.max(0, Math.round(((Number(maker.hertz) || 0) + desiredHertz - previousHertz) * 100) / 100);
+        maker.updatedAt = timestamp;
+        await store.put("user", maker.id, maker);
+      }
+      if (desiredHertz > 0) {
+        await store.put("ledger", submission.id, {
+          id: submission.id, userId: project.userId, submissionId: submission.id,
+          delta: desiredHertz, reason: `CQ review by ${req.user.name}`,
+          createdAt: existingLedger?.createdAt || timestamp, updatedAt: timestamp,
+        });
+      } else if (existingLedger) await store.delete("ledger", submission.id);
+      await addReviewAction(store, submission, req.user, "funding_confirmed", { approvedMinutes, awardedHertz: desiredHertz });
+      await writeAudit(store, req.user, {
+        action: "review.funding_confirmed", entityType: "submission", entityId: submission.id,
+        summary: `Confirmed Unified funding and approved ${project.title}.`, before, after: submission,
+        metadata: { projectId: project.id, approvedMinutes, previousHertz, awardedHertz: desiredHertz },
+      });
+      if (maker) await notifier.projectDecision(maker, project, submission.event, submission.review);
+      return "approved";
+    });
+    if (result === "missing" || result === "missing_project") return res.sendStatus(404);
+    if (result === "not_pending") {
+      setFlash(res, "error", "This review is not awaiting Unified funding.");
+      return res.redirect(`/admin/reviews/${req.params.id}`);
+    }
+    setFlash(res, "success", "Unified funding confirmed. The project is approved and the participant was notified.");
+    res.redirect(`/admin/reviews/${req.params.id}`);
   });
 
   router.get("/countries", requirePermission("countries.manage"), async (req, res) => {
