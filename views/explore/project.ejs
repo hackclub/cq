@@ -1,6 +1,6 @@
 <%- include('../partials/head') %>
 <section id="main" class="screen-page app-screen">
-  <header class="apphead"><div><span class="eyebrow">PROJECT / <%= project.track.toUpperCase() %></span><h1><%= project.title %></h1></div><div class="headright"><a class="button button-ghost" href="/explore">Explore projects</a></div></header>
+  <header class="apphead"><div><span class="eyebrow">PROJECT / <%= project.track.toUpperCase() %> / <%= participantStatusLabel(project.status).toUpperCase() %></span><h1><%= project.title %></h1></div><div class="headright"><a class="button button-ghost" href="/explore">Explore projects</a></div></header>
   <div class="appbody explore-body">
     <div class="public-project-layout">
       <div>

@@ -21,7 +21,7 @@ test("participant IDOR, admin permissions, CSRF, and return redirects are enforc
   const ownerUser = (await store.list("user")).find((item) => item.email === "owner@example.com");
   const timestamp = "2026-08-31T00:00:00.000Z";
   await store.put("project", "cq_private", {
-    id: "cq_private", userId: ownerUser.id, title: "Private owner route test", status: "building",
+    id: "cq_private", userId: ownerUser.id, title: "Owner route test", status: "building",
     hackatimeProjects: [], tags: [], createdAt: timestamp, updatedAt: timestamp,
   });
   await store.put("order", "order_private", {
@@ -34,7 +34,11 @@ test("participant IDOR, admin permissions, CSRF, and return redirects are enforc
     name: "Other", email: "other@example.com", return_to: "//evil.example/steal",
   });
   assert.equal(safeLogin.headers.location, "/app");
-  assert.equal((await other.get("/app/projects/cq_private")).status, 404);
+  const publicProject = await other.get("/app/projects/cq_private");
+  assert.equal(publicProject.status, 200);
+  assert.match(publicProject.text, /Owner route test/);
+  assert.doesNotMatch(publicProject.text, /Edit project|userId/);
+  assert.equal((await other.get("/app/projects/cq_private/edit")).status, 404);
   assert.equal((await other.get("/app/shop/orders/order_private")).status, 404);
   assert.equal((await other.post("/admin/shop").type("form").send({ _csrf: "made-up" })).status, 403);
 
