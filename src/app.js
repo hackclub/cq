@@ -12,6 +12,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { ariWebhookRoutes } from "./routes/ari-webhook.js";
 import { authRoutes } from "./routes/auth.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
+import { exploreRoutes } from "./routes/explore.js";
 import { hackatimeRoutes } from "./routes/hackatime.js";
 import { projectRoutes } from "./routes/projects.js";
 import { publicRoutes } from "./routes/public.js";
@@ -126,6 +127,7 @@ export async function createApp({
   });
 
   app.use("/", publicRoutes({ store: dataStore, config }));
+  app.use("/", exploreRoutes({ store: dataStore }));
   app.use("/auth", authRoutes({ store: dataStore, config }));
   app.use("/app/hackatime", hackatimeRoutes({ client: hackatime, logger }));
   app.use("/app", dashboardRoutes({ store: dataStore, hackatimeClient: hackatime }));
