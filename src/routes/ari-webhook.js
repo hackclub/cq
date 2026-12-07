@@ -37,7 +37,7 @@ export function ariWebhookRoutes({ store, config, notifier }) {
         store.get("user", result.userId),
         store.get("project", result.projectId),
       ]);
-      if (user && project) await notifier.projectDecision(user, project, result.event, payload.review ?? {});
+      if (result.event && user && project) await notifier.projectDecision(user, project, result.event, payload.review ?? {});
     }
     return res.status(200).json({ ok: true, duplicate: Boolean(result.duplicate) });
   });
