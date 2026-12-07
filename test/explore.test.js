@@ -33,7 +33,7 @@ test("all projects appear in Explore and have public link pages", async () => {
   for (const hidden of ["Approved project", "Approved description", "Internal only"]) assert.doesNotMatch(explore.text, new RegExp(hidden));
   const detail = await request(app).get("/app/projects/listed").expect(200);
   assert.match(detail.text, /Current project description|Built the antenna|<h2>Assembly<\/h2>|progress\.png|45 min|Station details/);
-  assert.doesNotMatch(detail.text, /Approved description|Internal only|Reviewer only|<script>|javascript:alert|Edit project|Manage update|maker@example\.com/);
+  assert.doesNotMatch(detail.text, /Approved description|Internal only|Reviewer only|<script>|javascript:alert|Edit project|Manage update|maker@example\.com/i);
   await request(app).get("/app/projects/second").expect(200);
   await request(app).get("/app/projects/pending").expect(200);
   const building = await request(app).get("/app/projects/building").expect(200);
