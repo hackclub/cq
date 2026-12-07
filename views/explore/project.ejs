@@ -1,20 +1,50 @@
 <%- include('../partials/head') %>
-<section id="main" class="screen-page app-screen">
-  <header class="apphead"><div><span class="eyebrow">PROJECT / <%= project.track.toUpperCase() %> / <%= participantStatusLabel(project.status).toUpperCase() %></span><h1><%= project.title %></h1></div><div class="headright"><a class="button button-ghost" href="/explore">Explore projects</a></div></header>
-  <div class="appbody explore-body">
-    <div class="public-project-layout">
-      <div>
-        <% if (project.thumbnailUrl) { %><div class="public-project-image"><img src="<%= project.thumbnailUrl %>" alt="Screenshot of <%= project.title %>" referrerpolicy="no-referrer"></div><% } %>
-        <section class="panel public-project-description"><p class="eyebrow">ABOUT THE PROJECT</p><p><%= project.description %></p></section>
-        <% if (project.radioRelevance) { %><section class="panel public-project-description"><p class="eyebrow">ON THE AIR</p><p><%= project.radioRelevance %></p></section><% } %>
-      </div>
-      <aside class="panel public-project-links">
-        <p class="eyebrow">PROJECT LINKS</p>
-        <% if (project.demoUrl) { %><a class="button" href="<%= project.demoUrl %>" target="_blank" rel="noopener noreferrer">Try the project ↗</a><% } %>
-        <% if (project.repoUrl) { %><a class="button button-ghost" href="<%= project.repoUrl %>" target="_blank" rel="noopener noreferrer">Source code ↗</a><% } %>
-        <% if (project.tags.length) { %><div class="explore-tags"><% project.tags.forEach((tag) => { %><span><%= tag %></span><% }) %></div><% } %>
-      </aside>
+<section id="main" class="screen-page app-screen public-project">
+  <header class="apphead">
+    <div><span class="eyebrow">PROJECT / <%= project.id %> / <%= participantStatusLabel(project.status) %></span><h1><%= project.title %></h1></div>
+    <div class="headright">
+      <% if (project.repoUrl) { %><a class="button button-ghost" href="<%= project.repoUrl %>" target="_blank" rel="noopener noreferrer">Repository ↗</a><% } %>
+      <% if (project.demoUrl) { %><a class="button button-primary" href="<%= project.demoUrl %>" target="_blank" rel="noopener noreferrer">Demo ↗</a><% } %>
     </div>
-  </div>
+  </header>
+  <div class="appbody"><div class="project-layout">
+    <div class="project-main-column">
+      <section class="panel public-project-intro">
+        <% if (project.thumbnailUrl) { %><img class="public-project-image" src="<%= project.thumbnailUrl %>" alt="Screenshot of <%= project.title %>" referrerpolicy="no-referrer"><% } %>
+        <div class="panel-heading"><div><p class="eyebrow">Project</p><h2>About the build</h2></div></div>
+        <% if (project.description) { %><p><%= project.description %></p><% } %>
+        <% if (project.radioRelevance) { %><p><%= project.radioRelevance %></p><% } %>
+      </section>
+      <% if (project.track === 'hardware' && fundingStatus) { %>
+        <section class="panel submission-panel"><div class="panel-heading"><div><p class="eyebrow">Before the build</p><h2>Hardware funding</h2></div></div><div class="submission-status"><div><small>REQUEST</small><strong><%= participantStatusLabel(fundingStatus) %></strong></div></div></section>
+      <% } %>
+      <section class="panel" id="work-log">
+        <div class="panel-heading devlog-heading"><div><p class="eyebrow">Build story</p><h2>Devlog</h2></div><div class="devlog-total"><strong><%= Math.round(journals.reduce((sum, journal) => sum + journal.minutes, 0) / 6) / 10 %></strong><span>hours logged</span></div></div>
+        <% if (!journals.length) { %><div class="devlog-empty"><span aria-hidden="true">↳</span><div><strong>No updates yet.</strong></div></div><% } else { %>
+          <div class="journal-list">
+            <% journals.forEach((journal, index) => { %>
+              <article id="devlog-<%= journal.id %>">
+                <div class="devlog-marker"><span></span></div>
+                <header><div><span class="devlog-entry-number">UPDATE <%= String(journals.length - index).padStart(2, '0') %></span><h3><%= journal.title %></h3></div><div class="devlog-meta"><time datetime="<%= journal.entryDate %>"><%= formatDate(journal.entryDate) %></time><strong><%= journal.minutes %> min</strong></div></header>
+                <div class="devlog-body markdown-body"><%- renderMarkdown(journal.text) %></div>
+                <% if (journal.imageUrls.length) { %><div class="devlog-gallery <%= journal.imageUrls.length === 1 ? 'single' : '' %>"><% journal.imageUrls.forEach((imageUrl, imageIndex) => { %><a class="journal-image" href="<%= imageUrl %>" target="_blank" rel="noopener noreferrer"><img src="<%= imageUrl %>" alt="Evidence <%= imageIndex + 1 %> for <%= journal.title %>" loading="lazy" referrerpolicy="no-referrer"></a><% }) %></div><% } %>
+              </article>
+            <% }) %>
+          </div>
+        <% } %>
+      </section>
+      <section class="panel submission-panel"><div class="panel-heading"><div><p class="eyebrow">Final hop</p><h2>Project review</h2></div><span class="review-mark"><%= participantStatusLabel(project.status) %></span></div></section>
+    </div>
+    <aside class="project-sidebar">
+      <section class="panel compact-panel"><p class="eyebrow">Station details</p><dl>
+        <div><dt>Country</dt><dd><%= country || project.countryCode || 'Not set' %></dd></div>
+        <div><dt>Project type</dt><dd><%= statusLabel(project.projectType) %></dd></div>
+        <div><dt>Licence goal</dt><dd><%= project.licenseGoal || 'Not set' %></dd></div>
+        <div><dt>Callsign</dt><dd><%= project.callsign || 'Not issued' %></dd></div>
+        <div><dt>Hackatime</dt><dd><%= project.hackatimeProjects.join(', ') || 'Not linked' %></dd></div>
+      </dl></section>
+      <% if (project.tags.length) { %><section class="panel compact-panel"><p class="eyebrow">Tags</p><div class="explore-tags"><% project.tags.forEach((tag) => { %><span><%= tag %></span><% }) %></div></section><% } %>
+    </aside>
+  </div></div>
 </section>
 <%- include('../partials/footer') %>
