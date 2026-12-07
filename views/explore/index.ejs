@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<section id="main" class="screen-page app-screen">
+  <header class="apphead"><div><span class="eyebrow">PUBLIC BAND / PROJECTS</span><h1>Explore projects</h1></div></header>
+  <div class="appbody explore-body">
+    <form class="explore-filters" method="get" action="/explore" role="search">
+      <label>Search projects<input type="search" name="q" value="<%= query %>" placeholder="Search by name or topic"></label>
+      <label>Track<select name="track"><option value="all" <%= track === 'all' ? 'selected' : '' %>>All tracks</option><option value="hardware" <%= track === 'hardware' ? 'selected' : '' %>>Hardware</option><option value="software" <%= track === 'software' ? 'selected' : '' %>>Software</option></select></label>
+      <button class="button" type="submit">Search</button>
+    </form>
+    <% if (projects.length) { %>
+      <div class="project-card-grid explore-grid">
+        <% projects.forEach((project) => { %>
+          <a class="project-card explore-card" href="/app/projects/<%= project.id %>">
+            <% if (project.thumbnailUrl) { %><div class="explore-image"><img src="<%= project.thumbnailUrl %>" alt="" loading="lazy" referrerpolicy="no-referrer"></div><% } %>
+            <div class="project-card-top"><span class="eyebrow"><%= project.track.toUpperCase() %></span><span class="eyebrow"><%= participantStatusLabel(project.status).toUpperCase() %></span></div>
+            <h2><%= project.title %></h2><p><%= project.description %></p>
+            <% if (project.tags.length) { %><div class="explore-tags"><% project.tags.slice(0, 4).forEach((tag) => { %><span><%= tag %></span><% }) %></div><% } %>
+          </a>
+        <% }) %>
+      </div>
+    <% } else { %><div class="empty-screen"><div><h2>NO PROJECTS FOUND</h2><p>Try another search or track.</p></div></div><% } %>
+  </div>
+</section>
+<%- include('../partials/footer') %>

@@ -1,5 +1,5 @@
       </div>
-      <% const footerChannel = currentPath === '/' ? ['145.990.000', 'VFO A / PUBLIC'] : currentPath === '/app' ? ['005.000', 'MEM 02 / STATION'] : currentPath.startsWith('/app/projects') ? ['005.100', 'MEM 03 / PROJECTS'] : currentPath.startsWith('/app/shop/orders') ? ['437.802.000', 'MEM 05 / ORDERS'] : currentPath.startsWith('/app/shop') ? ['437.800.000', 'MEM 04 / SHOP'] : currentPath.startsWith('/app/profile') ? ['144.390.000', 'MEM 06 / PROFILE'] : currentPath.startsWith('/admin') ? ['001.100', 'CONTROL / ORGANIZER'] : ['145.990.000', 'CQ / INFO']; %>
+      <% const footerChannel = currentPath === '/' ? ['145.990.000', 'VFO A / PUBLIC'] : currentPath === '/explore' ? ['145.995.000', 'VFO B / EXPLORE'] : currentPath === '/app' ? ['005.000', 'MEM 02 / STATION'] : currentPath.startsWith('/app/projects') ? ['005.100', 'MEM 03 / PROJECTS'] : currentPath.startsWith('/app/shop/orders') ? ['437.802.000', 'MEM 05 / ORDERS'] : currentPath.startsWith('/app/shop') ? ['437.800.000', 'MEM 04 / SHOP'] : currentPath.startsWith('/app/profile') ? ['144.390.000', 'MEM 06 / PROFILE'] : currentPath.startsWith('/admin') ? ['001.100', 'CONTROL / ORGANIZER'] : ['145.990.000', 'CQ / INFO']; %>
       <nav class="softkeys" aria-label="Main navigation">
         <% if (user) { %>
           <a class="<%= currentPath === '/' ? 'active' : '' %>" href="/"><b>F1</b>HOME</a>
@@ -8,13 +8,14 @@
           <a class="<%= currentPath.startsWith('/app/shop') && !currentPath.startsWith('/app/shop/orders') ? 'active' : '' %>" href="/app/shop"><b>F4</b>SHOP<%= cartCount ? ` / ${cartCount}` : '' %></a>
           <a class="<%= currentPath.startsWith('/app/shop/orders') ? 'active' : '' %>" href="/app/shop/orders"><b>F5</b>ORDERS</a>
           <a class="<%= currentPath.startsWith('/app/profile') ? 'active' : '' %>" href="/app/profile"><b>F6</b>PROFILE</a>
-          <% if (isOrganizer(user)) { %><a class="<%= currentPath.startsWith('/admin') ? 'active' : '' %>" href="/admin"><b>F7</b>ORGANIZER</a><% } %>
+          <a class="<%= currentPath === '/explore' ? 'active' : '' %>" href="/explore"><b>F7</b>EXPLORE</a>
+          <% if (isOrganizer(user)) { %><a class="<%= currentPath.startsWith('/admin') ? 'active' : '' %>" href="/admin"><b>F8</b>ORGANIZER</a><% } %>
         <% } else { %>
           <a class="<%= currentPath === '/' ? 'active' : '' %>" href="/"><b>F1</b>HOME</a>
           <a href="/#how"><b>F2</b>HOW</a>
           <a href="/#rewards"><b>F3</b>REWARDS</a>
           <a href="/#radio"><b>F4</b>RADIO</a>
-          <a href="/#safety"><b>F5</b>SAFETY</a>
+          <a class="<%= currentPath === '/explore' ? 'active' : '' %>" href="/explore"><b>F5</b>EXPLORE</a>
           <% if (typeof launchGate === 'undefined' || !launchGate || !launchGate.enabled) { %><a href="/auth/login"><b>F6</b>SIGN IN</a><% } else { %><a href="/#how"><b>F6</b>INFO</a><% } %>
         <% } %>
       </nav>

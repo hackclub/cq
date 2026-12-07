@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#353636">
-  <meta name="description" content="Build ham-radio electronics or software, document the work, and earn gear through Hack Club.">
-  <meta property="og:title" content="CQ — get on the air">
-  <meta property="og:description" content="Make ham-radio hardware or software, submit it for review, and earn radio gear with Hack Club.">
+  <meta name="description" content="<%= typeof social !== 'undefined' ? social.description : 'Build ham-radio electronics or software, document the work, and earn gear through Hack Club.' %>">
+  <meta property="og:title" content="<%= typeof social !== 'undefined' ? social.title : 'CQ — get on the air' %>">
+  <meta property="og:description" content="<%= typeof social !== 'undefined' ? social.description : 'Make ham-radio hardware or software, submit it for review, and earn radio gear with Hack Club.' %>">
   <meta property="og:type" content="website">
+  <% if (typeof social !== 'undefined' && social.image) { %><meta property="og:image" content="<%= social.image %>"><% } %>
   <title><%= title %> · CQ</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
   <link rel="icon" href="/icon-1024.png" type="image/png" sizes="1024x1024">
@@ -15,7 +16,7 @@
 </head>
 <body class="<%= [typeof bodyClass === 'string' ? bodyClass : '', organizerWarningRequired ? 'organizer-unverified' : ''].filter(Boolean).join(' ') %>">
   <a class="skip-link" href="#main">Skip to content</a>
-  <% const channel = currentPath === '/' ? ['145.990.000', 'VFO A / PUBLIC'] : currentPath === '/app' ? ['005.000', 'MEM 02 / STATION'] : currentPath.startsWith('/app/projects') ? ['005.100', 'MEM 03 / PROJECTS'] : currentPath.startsWith('/app/shop/orders') ? ['437.802.000', 'MEM 05 / ORDERS'] : currentPath.startsWith('/app/shop') ? ['437.800.000', 'MEM 04 / SHOP'] : currentPath.startsWith('/app/profile') ? ['144.390.000', 'MEM 06 / PROFILE'] : currentPath.startsWith('/admin') ? ['001.100', 'CONTROL / ORGANIZER'] : ['145.990.000', 'CQ / INFO']; %>
+  <% const channel = currentPath === '/' ? ['145.990.000', 'VFO A / PUBLIC'] : currentPath === '/explore' ? ['145.995.000', 'VFO B / EXPLORE'] : currentPath === '/app' ? ['005.000', 'MEM 02 / STATION'] : currentPath.startsWith('/app/projects') ? ['005.100', 'MEM 03 / PROJECTS'] : currentPath.startsWith('/app/shop/orders') ? ['437.802.000', 'MEM 05 / ORDERS'] : currentPath.startsWith('/app/shop') ? ['437.800.000', 'MEM 04 / SHOP'] : currentPath.startsWith('/app/profile') ? ['144.390.000', 'MEM 06 / PROFILE'] : currentPath.startsWith('/admin') ? ['001.100', 'CONTROL / ORGANIZER'] : ['145.990.000', 'CQ / INFO']; %>
   <div class="desk">
     <section class="radio">
       <i class="screw tl" aria-hidden="true"></i><i class="screw tr" aria-hidden="true"></i><i class="screw bl" aria-hidden="true"></i><i class="screw br" aria-hidden="true"></i>

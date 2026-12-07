@@ -1,0 +1,20 @@
+<%- include('../partials/head') %>
+<section id="main" class="screen-page app-screen">
+  <header class="apphead"><div><span class="eyebrow">PROJECT / <%= project.track.toUpperCase() %> / <%= participantStatusLabel(project.status).toUpperCase() %></span><h1><%= project.title %></h1></div><div class="headright"><a class="button button-ghost" href="/explore">Explore projects</a></div></header>
+  <div class="appbody explore-body">
+    <div class="public-project-layout">
+      <div>
+        <% if (project.thumbnailUrl) { %><div class="public-project-image"><img src="<%= project.thumbnailUrl %>" alt="Screenshot of <%= project.title %>" referrerpolicy="no-referrer"></div><% } %>
+        <section class="panel public-project-description"><p class="eyebrow">ABOUT THE PROJECT</p><p><%= project.description %></p></section>
+        <% if (project.radioRelevance) { %><section class="panel public-project-description"><p class="eyebrow">ON THE AIR</p><p><%= project.radioRelevance %></p></section><% } %>
+      </div>
+      <aside class="panel public-project-links">
+        <p class="eyebrow">PROJECT LINKS</p>
+        <% if (project.demoUrl) { %><a class="button" href="<%= project.demoUrl %>" target="_blank" rel="noopener noreferrer">Try the project ↗</a><% } %>
+        <% if (project.repoUrl) { %><a class="button button-ghost" href="<%= project.repoUrl %>" target="_blank" rel="noopener noreferrer">Source code ↗</a><% } %>
+        <% if (project.tags.length) { %><div class="explore-tags"><% project.tags.forEach((tag) => { %><span><%= tag %></span><% }) %></div><% } %>
+      </aside>
+    </div>
+  </div>
+</section>
+<%- include('../partials/footer') %>
