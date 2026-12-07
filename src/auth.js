@@ -77,7 +77,7 @@ export function authConfigured(config) {
   return Boolean(config.hackClubClientId && config.hackClubClientSecret && config.hackClubRedirectUri);
 }
 
-export async function startOAuth(store, config, returnTo = "/app/profile", { forceReauth = false, scopes = null, purpose = "sign_in" } = {}) {
+export async function startOAuth(store, config, returnTo = "/explore", { forceReauth = false, scopes = null, purpose = "sign_in" } = {}) {
   const state = randomId("state_");
   const codeVerifier = crypto.randomBytes(48).toString("base64url");
   const oauthState = {

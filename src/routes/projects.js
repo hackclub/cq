@@ -289,9 +289,12 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
   });
 
   router.get("/new", async (req, res) => {
-    const program = await store.get("setting", "program");
+    const [program, hackatime] = await Promise.all([
+      store.get("setting", "program"),
+      hackatimeClient.projects(req.user.id),
+    ]);
     res.render("projects/new", {
-      title: "Start a project", errors: [], values: { track: "software" }, program,
+      title: "Start a project", errors: [], values: { track: "software" }, program, hackatime,
     });
   });
 
@@ -307,8 +310,9 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
     }
 
     let hackatimeProjects = [];
+    let hackatime = null;
     if (!errors.length && input.hackatimeProjects.length) {
-      const hackatime = await hackatimeClient.projects(req.user.id);
+      hackatime = await hackatimeClient.projects(req.user.id);
       errors.push(...validateHackatimeSelection(input, hackatime));
       hackatimeProjects = hackatime.projects;
     }
@@ -316,6 +320,7 @@ export function projectRoutes({ store, config, ariClient, hackatimeClient, cdnCl
     if (errors.length) {
       return res.status(422).render("projects/new", {
         title: "Start a project", errors, values: req.body, program,
+        hackatime: hackatime || await hackatimeClient.projects(req.user.id),
       });
     }
 

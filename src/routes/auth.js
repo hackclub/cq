@@ -23,7 +23,7 @@ export function authRoutes({ store, config }) {
   };
 
   router.get("/login", rateLimit, async (req, res) => {
-    const returnTo = safeReturnTo(req.query.return_to, "/app/profile");
+    const returnTo = safeReturnTo(req.query.return_to, "/explore");
     const forceReauth = req.forceReauth || req.query.reauth === "1";
     if (req.user && !forceReauth) return res.redirect(returnTo);
     if (authConfigured(config)) return res.redirect(await startOAuth(store, config, returnTo, { forceReauth }));
@@ -65,7 +65,7 @@ export function authRoutes({ store, config }) {
       setFlash(res, "success", `Welcome to CQ, ${user.name}.`);
       const programSettings = await store.get("setting", "program");
       if (programSettings?.loginNotice) setFlash(res, "success", programSettings.loginNotice);
-      res.redirect(safeReturnTo(oauthState.return_to));
+      res.redirect(safeReturnTo(oauthState.return_to, "/explore"));
     } catch (error) {
       req.app.locals.logger.error("Hack Club Auth callback failed", error);
       if (oauthState.purpose === "cq_nps") return res.status(502).type("text/plain").send("Hack Club Auth did not complete successfully. Please try again.");
@@ -116,7 +116,7 @@ export function authRoutes({ store, config }) {
       updatedAt: timestamp,
     });
     await createSession(store, config, res, id);
-    res.redirect(safeReturnTo(req.body.return_to));
+    res.redirect(safeReturnTo(req.body.return_to, "/explore"));
   });
 
   return router;

@@ -11,6 +11,20 @@
           <ul><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
         </div>
       <% } %>
+      <div class="field" id="hackatime">
+        <span class="field-label">Hackatime for software projects</span>
+        <% if (hackatime.connected && hackatime.projects.length) { %>
+          <% const selectedHackatime = Array.isArray(values.hackatime_projects) ? values.hackatime_projects : String(values.hackatime_projects || '').split(',').map((value) => value.trim()).filter(Boolean); %>
+          <details class="hackatime-picker" open><summary><%= selectedHackatime.length ? `${selectedHackatime.length} project${selectedHackatime.length === 1 ? '' : 's'} selected` : 'Choose your coding project' %></summary><fieldset>
+            <% hackatime.projects.forEach((item) => { %><label class="hackatime-option"><input type="checkbox" name="hackatime_projects" value="<%= item.name %>" <%= selectedHackatime.includes(item.name) ? 'checked' : '' %>><span><strong><%= item.name %></strong><small><%= item.hours %> hours · <%= (item.languages || []).slice(0, 3).join(', ') %></small></span></label><% }) %>
+          </fieldset></details>
+        <% } else if (hackatime.configured && !hackatime.connected) { %>
+          <a class="button button-ghost" href="/app/hackatime/connect?return_to=%2Fapp%2Fprojects%2Fnew">Connect Hackatime</a>
+        <% } else if (hackatime.connected) { %>
+          <a class="button button-ghost" href="/app/profile">Refresh Hackatime projects</a>
+        <% } else { %><small class="field-help">Hackatime linking is unavailable right now.</small><% } %>
+        <small class="field-help">Link the coding project before logging software work. Hardware projects can continue without Hackatime.</small>
+      </div>
       <div class="field">
         <label for="project-name">Project name</label>
         <input id="project-name" name="title" required minlength="2" maxlength="80"

@@ -33,7 +33,7 @@ test("participant IDOR, admin permissions, CSRF, and return redirects are enforc
   const safeLogin = await other.post("/auth/dev-login").type("form").send({
     name: "Other", email: "other@example.com", return_to: "//evil.example/steal",
   });
-  assert.equal(safeLogin.headers.location, "/app");
+  assert.equal(safeLogin.headers.location, "/explore");
   const publicProject = await other.get("/app/projects/cq_private");
   assert.equal(publicProject.status, 200);
   assert.match(publicProject.text, /Owner route test/);
