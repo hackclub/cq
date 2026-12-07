@@ -1,6 +1,6 @@
 <%- include('../partials/head') %>
 <section id="main" class="screen-page app-screen">
-  <header class="apphead"><div><span class="eyebrow">PUBLIC BAND / PROJECTS</span><h1>Explore projects</h1></div></header>
+  <header class="apphead"><div><span class="eyebrow">PUBLIC BAND / PROJECTS</span><h1>Explore projects</h1></div><div class="headright"><a class="button button-primary" href="/app/projects/new">+ New project</a></div></header>
   <div class="appbody explore-body">
     <form class="explore-filters" method="get" action="/explore" role="search">
       <label>Search projects<input type="search" name="q" value="<%= query %>" placeholder="Search by name or topic"></label>
@@ -18,7 +18,7 @@
           </a>
         <% }) %>
       </div>
-    <% } else { %><div class="empty-screen"><div><h2>NO PROJECTS FOUND</h2><p>Try another search or track.</p></div></div><% } %>
+    <% } else { %><div class="empty-screen"><div><h2><%= query || track !== 'all' ? 'NO PROJECTS FOUND' : 'NO PROJECTS YET' %></h2><p><%= query || track !== 'all' ? 'Try another search or track.' : 'Start the first project on this frequency.' %></p><% if (!query && track === 'all') { %><a class="button" href="/app/projects/new">Create project</a><% } %></div></div><% } %>
   </div>
 </section>
 <%- include('../partials/footer') %>

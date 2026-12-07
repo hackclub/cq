@@ -27,8 +27,9 @@ test("a software project can be started with a name and completed later", async 
     hardwareMessage: "Hardware is closed for testing.",
   });
   const agent = request.agent(app);
-  await agent.post("/auth/dev-login").type("form").send({ name: "Radio Builder", email: "builder@example.com" }).expect(302);
+  await agent.post("/auth/dev-login").type("form").send({ name: "Radio Builder", email: "builder@example.com" }).expect(302).expect("Location", "/explore");
   const start = await agent.get("/app/projects/new").expect(200);
+  assert.match(start.text, /Hackatime for software projects/);
   assert.match(start.text, /value="hardware" disabled/);
 
   const rejected = await agent.post("/app/projects/new").type("form").send({
@@ -46,7 +47,7 @@ test("a software project can be started with a name and completed later", async 
   const overview = await agent.get(projectPath).expect(200);
   assert.match(overview.text, /Set up Hackatime/);
   assert.match(overview.text, /Add a public GitHub repository URL/);
-  assert.equal(hackatimeLookups, 0);
+  assert.equal(hackatimeLookups, 2);
 
   await agent.post(`${projectPath}/edit`).type("form").send({
     _csrf: csrf(overview.text), title: "SDR logger", track: "software", description: "Early idea",
@@ -55,6 +56,21 @@ test("a software project can be started with a name and completed later", async 
   assert.equal(project.status, "building");
   assert.equal(project.description, "Early idea");
   assert.equal(project.repoUrl, "");
+});
+
+test("new projects prompt an unconnected maker to connect Hackatime", async () => {
+  const config = getConfig({ nodeEnv: "development", baseUrl: "http://localhost:3000", devAuthBypass: true });
+  const store = new LocalEncryptedStore(config, { memory: true });
+  const hackatimeClient = { projects: async () => ({ configured: true, connected: false, projects: [] }) };
+  const app = await createApp({ config, store, hackatimeClient, logger: { info() {}, error() {} } });
+  const agent = request.agent(app);
+  await agent.post("/auth/dev-login").type("form").send({ name: "Maker", email: "maker@example.com" }).expect(302).expect("Location", "/explore");
+  await agent.get("/auth/login").expect(302).expect("Location", "/explore");
+  const explore = await agent.get("/explore").expect(200);
+  assert.match(explore.text, /NO PROJECTS YET/);
+  assert.match(explore.text, /href="\/app\/projects\/new">Create project/);
+  const page = await agent.get("/app/projects/new").expect(200);
+  assert.match(page.text, /href="\/app\/hackatime\/connect\?return_to=%2Fapp%2Fprojects%2Fnew"/);
 });
 
 test("participant, project, Ari, shop, and admin flows work end to end", async () => {
@@ -133,7 +149,8 @@ test("participant, project, Ari, shop, and admin flows work end to end", async (
 
   const newPage = await agent.get("/app/projects/new");
   assert.equal(newPage.status, 200);
-  assert.doesNotMatch(newPage.text, /iss-station|name="repo_url"/);
+  assert.match(newPage.text, /name="hackatime_projects" value="iss-station"/);
+  assert.doesNotMatch(newPage.text, /name="repo_url"/);
   const token = csrf(newPage.text);
   assert.ok(token);
   const create = await agent.post("/app/projects/new").type("form").send({
