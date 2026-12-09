@@ -1,4 +1,5 @@
 import { nowIso, randomId, publicUrl } from "./utils.js";
+import { writeAudit } from "./audit.js";
 
 export function createSlackNotifier(config, store, fetchImpl = fetch) {
   const configured = () => Boolean(config.slackBotToken);
@@ -74,6 +75,83 @@ export function createSlackNotifier(config, store, fetchImpl = fetch) {
     return deliver({ userId: user.id, channel: user.slackId, kind, text, entityId });
   }
 
+  async function saveChannelState(user, fields) {
+    const current = await store.get("user", user.id);
+    if (!current) return null;
+    const updated = { ...current, ...fields, updatedAt: nowIso() };
+    await store.put("user", user.id, updated);
+    return updated;
+  }
+
+  async function inviteToCq(user, { backfill = false } = {}) {
+    if (!configured() || !config.slackCqChannelId || !config.slackSigningSecret) return { skipped: "not_configured" };
+    if (!/^U[A-Z0-9]+$/i.test(user.slackId || "") || user.banned || user.mergedIntoUserId) return { skipped: "ineligible" };
+    return store.withLock(`cq-channel:${user.id}`, async () => {
+      let current = await store.get("user", user.id);
+      if (!current || current.cqChannelLeftAt || current.cqChannelInviteState === "left" || current.cqChannelInviteState === "already_member") return { skipped: "already_handled" };
+      if (!backfill && !["pending", "invited"].includes(current.cqChannelInviteState)) return { skipped: "not_new_signup" };
+      if (current.cqChannelInviteState === "invited" && current.cqChannelWelcomeSentAt) return { skipped: "already_handled" };
+
+      const source = current.cqChannelInviteState === "invited"
+        ? current.cqChannelInviteSource || "signup"
+        : backfill ? "backfill" : "signup";
+      if (current.cqChannelInviteState !== "invited") {
+        try {
+          await slackRequest("conversations.invite", { channel: config.slackCqChannelId, users: current.slackId });
+        } catch (error) {
+          if (error.message !== "already_in_channel") throw error;
+          await saveChannelState(current, { cqChannelInviteState: "already_member", cqChannelJoinedAt: nowIso() });
+          return { skipped: "already_member" };
+        }
+        current = await saveChannelState(current, {
+          cqChannelInviteState: "invited", cqChannelInviteSource: source, cqChannelJoinedAt: nowIso(),
+        });
+        await writeAudit(store, current, {
+          action: "cq.channel.invited", entityType: "user", entityId: current.id,
+          summary: `Added ${current.name} to #cq`, metadata: { source },
+        });
+      }
+
+      const text = source === "backfill"
+        ? "You were added to #cq because you signed up for CQ before. You can leave the channel whenever you want."
+        : "Welcome to CQ! You were added to #cq. You can leave the channel whenever you want.";
+      const blocks = [
+        { type: "section", text: { type: "mrkdwn", text } },
+        { type: "actions", elements: [{ type: "button", action_id: "cq_leave_channel", text: { type: "plain_text", text: "Leave #cq" }, style: "danger" }] },
+      ];
+      const notice = await deliver({ userId: current.id, channel: current.slackId, kind: "cq.channel.welcome", text, blocks });
+      if (notice.status === "sent") await saveChannelState(current, { cqChannelWelcomeSentAt: nowIso() });
+      return { invited: true, notification: notice.status };
+    });
+  }
+
+  async function leaveCq(slackUserId, message = {}) {
+    if (!configured() || !config.slackCqChannelId) throw new Error("CQ channel is not configured.");
+    const users = await store.list("user");
+    const user = users.find((candidate) => candidate.slackId === slackUserId && !candidate.mergedIntoUserId);
+    if (!user) throw new Error("No CQ account matches this Slack member.");
+    return store.withLock(`cq-channel:${user.id}`, async () => {
+      const current = await store.get("user", user.id);
+      if (current.cqChannelLeftAt) return { alreadyLeft: true };
+      await slackRequest("conversations.kick", { channel: config.slackCqChannelId, user: slackUserId });
+      await saveChannelState(current, { cqChannelInviteState: "left", cqChannelLeftAt: nowIso() });
+      await writeAudit(store, current, {
+        action: "cq.channel.left", entityType: "user", entityId: current.id,
+        summary: `${current.name} left #cq`, metadata: { source: "dm_button" },
+      });
+      if (/^D[A-Z0-9]+$/i.test(message.channel || "") && /^\d+\.\d+$/.test(message.ts || "")) {
+        try {
+          await slackRequest("chat.update", {
+            channel: message.channel, ts: message.ts,
+            text: "You left #cq. You can rejoin from Slack whenever you want.",
+            blocks: [{ type: "section", text: { type: "mrkdwn", text: "You left #cq. You can rejoin from Slack whenever you want." } }],
+          });
+        } catch (error) { console.error("cq_channel_message_update_failed", error); }
+      }
+      return { left: true };
+    });
+  }
+
   async function securityRecipients() {
     // Routine organizer activity belongs in the operations log, not in a
     // person's DMs. A direct recipient remains a fallback for installations
@@ -89,6 +167,8 @@ export function createSlackNotifier(config, store, fetchImpl = fetch) {
 
   return {
     configured,
+    inviteToCq,
+    leaveCq,
     async broadcastMessage(users, { text, blocks, entityId }) {
       const recipients = users.filter((user) => user?.slackId);
       const results = new Array(recipients.length);

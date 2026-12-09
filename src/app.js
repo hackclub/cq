@@ -17,6 +17,7 @@ import { hackatimeRoutes } from "./routes/hackatime.js";
 import { projectRoutes } from "./routes/projects.js";
 import { publicRoutes } from "./routes/public.js";
 import { shopRoutes } from "./routes/shop.js";
+import { slackActionRoutes } from "./routes/slack-actions.js";
 import { seedStore } from "./seed.js";
 import { createSlackNotifier } from "./slack.js";
 import { createStore } from "./store.js";
@@ -83,6 +84,7 @@ export async function createApp({
   );
   app.get("/healthz", (req, res) => res.status(200).type("text/plain").send("ok"));
   app.use("/ari/webhook", ariWebhookRoutes({ store: dataStore, config, notifier }));
+  app.use("/slack/actions", slackActionRoutes({ config, notifier, logger }));
   app.use(express.urlencoded({ extended: false, limit: "128kb" }));
   app.use("/fonts/space-mono", express.static(
     spaceMonoFilesPath,
@@ -128,7 +130,7 @@ export async function createApp({
 
   app.use("/", publicRoutes({ store: dataStore, config }));
   app.use("/", exploreRoutes({ store: dataStore }));
-  app.use("/auth", authRoutes({ store: dataStore, config }));
+  app.use("/auth", authRoutes({ store: dataStore, config, notifier }));
   app.use("/app/hackatime", hackatimeRoutes({ client: hackatime, logger }));
   app.use("/app", dashboardRoutes({ store: dataStore, hackatimeClient: hackatime }));
   app.use("/app/projects", projectRoutes({ store: dataStore, config, ariClient: ari, hackatimeClient: hackatime, cdnClient: cdn, notifier }));

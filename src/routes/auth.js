@@ -12,7 +12,7 @@ import {
 } from "../auth.js";
 import { nowIso, randomId, safeReturnTo, setFlash } from "../utils.js";
 
-export function authRoutes({ store, config }) {
+export function authRoutes({ store, config, notifier }) {
   const router = Router();
   const attempts = new Map();
   const rateLimit = (req, res, next) => {
@@ -62,6 +62,10 @@ export function authRoutes({ store, config }) {
       }
       const user = await upsertUser(store, config, profile);
       await createSession(store, config, res, user.id);
+      if (user.cqChannelInviteState === "pending" || (user.cqChannelInviteState === "invited" && !user.cqChannelWelcomeSentAt)) {
+        try { await notifier?.inviteToCq?.(user); }
+        catch (error) { req.app.locals.logger.error("CQ channel invite failed", error); }
+      }
       setFlash(res, "success", `Welcome to CQ, ${user.name}.`);
       const programSettings = await store.get("setting", "program");
       if (programSettings?.loginNotice) setFlash(res, "success", programSettings.loginNotice);
