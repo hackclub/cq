@@ -1570,7 +1570,7 @@ body.is-loading .nav-loading { opacity: 1; }
 .admin-body>.panel,
 .admin-body>.admin-grid,
 .admin-body>.inventory-grid,
-.admin-body>.order-admin-grid,
+.admin-body>.order-detail-layout,
 .admin-body>.admin-policy-list,
 .admin-body>.project-layout,
 .admin-body>.review-workspace {
@@ -1834,14 +1834,12 @@ body.is-loading .nav-loading { opacity: 1; }
 }
 
 .inventory-grid,
-.order-admin-grid,
 .admin-policy-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .inventory-card,
-.order-admin-card,
 .admin-policy-list>.panel {
   display: grid;
   align-content: start;
@@ -1858,21 +1856,69 @@ body.is-loading .nav-loading { opacity: 1; }
   background: rgb(32 35 34 / .42);
 }
 
-.inventory-card>label,
-.order-admin-card label {
+.inventory-card>label {
   display: grid;
   gap: 5px;
   color: var(--dim);
   font-size: 8px;
 }
 
-.order-admin-card address {
+.order-detail-layout address {
   padding: 10px;
   color: #aeb2ae;
   background: rgb(32 35 34 / .42);
   border: 1px solid var(--line2);
   font-style: normal;
   line-height: 1.65;
+}
+
+.order-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.order-queue-table td {
+  vertical-align: middle;
+}
+
+.order-queue-table td:first-child small,
+.order-queue-table td:nth-child(2) small {
+  display: block;
+  margin-top: 4px;
+  color: var(--dim);
+}
+
+.order-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: end;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line2);
+}
+
+.order-filter-form label,
+.order-detail-layout .form-stack>label {
+  display: grid;
+  gap: 5px;
+  color: var(--dim);
+  font-size: 8px;
+}
+
+.order-filter-form label:first-of-type {
+  flex: 1 1 230px;
+}
+
+.order-filter-form input,
+.order-filter-form select {
+  width: 100%;
+  min-height: 34px;
+}
+
+.order-filter-form .button {
+  min-height: 34px;
 }
 
 .admin-policy-list>.panel {
@@ -2324,7 +2370,7 @@ body.is-loading .nav-loading { opacity: 1; }
 
 @media(max-width:900px) {
   .inventory-grid,
-  .order-admin-grid,
+  .order-detail-layout,
   .admin-policy-list {
     grid-template-columns: 1fr;
   }

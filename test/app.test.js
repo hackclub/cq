@@ -405,9 +405,11 @@ test("participant, project, Ari, shop, and admin flows work end to end", async (
   assert.equal(archiveProject.status, 302);
   const adminOrders = await agent.get("/admin/orders");
   assert.equal(adminOrders.status, 200);
-  assert.match(adminOrders.text, /1 Radio Road/);
+  assert.match(adminOrders.text, /href="\/admin\/orders\/order_/);
+  const adminOrder = await agent.get(`/admin/orders/${orders[0].id}`).expect(200);
+  assert.match(adminOrder.text, /1 Radio Road/);
   const cancelOrder = await agent.post(`/admin/orders/${orders[0].id}`).type("form").send({
-    _csrf: csrf(adminOrders.text),
+    _csrf: csrf(adminOrder.text),
     status: "cancelled",
     admin_note: "Cancelled in integration test",
   });

@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<section id="main" class="screen-page app-screen admin-screen">
+  <header class="apphead"><div><span class="eyebrow">FULFILMENT / <%= order.id %></span><h1><%= maker?.name || order.shipping?.shippingName || 'Order' %></h1></div><a class="button button-ghost headright" href="/admin/orders">Back to orders</a></header>
+  <div class="appbody admin-body">
+    <%- include('nav') %>
+    <div class="order-detail-layout">
+      <section class="panel"><div class="panel-heading"><div><p class="eyebrow"><%= formatDateTime(order.createdAt) %></p><h2>Order details</h2><p><%= maker?.email || '' %></p></div><span class="status-pill status-<%= order.status %>"><%= statusLabel(order.status) %></span></div>
+        <div class="order-items"><% (order.items || []).forEach((product) => { %><div><span><%= product.quantity %> × <%= product.name %></span><strong><%= product.unitPrice * product.quantity %> hertz</strong></div><% }) %><div><strong>Total</strong><strong><%= order.total %> hertz</strong></div></div>
+        <div class="shipping-summary"><strong>Ships to</strong><address><%= order.shipping?.shippingName || '' %><br><%= order.shipping?.addressLine1 || '' %><% if (order.shipping?.addressLine2) { %><br><%= order.shipping.addressLine2 %><% } %><br><%= order.shipping?.city || '' %>, <%= order.shipping?.region || '' %> <%= order.shipping?.postalCode || '' %><br><%= order.shipping?.country || '' %></address></div>
+        <% if (order.shipping?.countryPolicy) { %><div class="config-note"><strong><%= statusLabel(order.shipping.countryPolicy.fulfilmentMode) %>:</strong> <%= order.shipping.countryPolicy.fulfilmentNote %></div><% } %>
+        <% if (order.refundedAt) { %><div class="config-note"><strong>Refunded:</strong> <%= formatDateTime(order.refundedAt) %>. Stock and hertz were restored.</div><% } %>
+        <% if (order.fulfilledAt) { %><div class="config-note"><strong>Fulfilled:</strong> by <%= order.fulfilledByName || 'an organizer' %> on <%= formatDateTime(order.fulfilledAt) %>.</div><% } %>
+      </section>
+      <section class="panel"><div class="panel-heading"><h2>Manage order</h2></div>
+        <form method="post" action="/admin/orders/<%= encodeURIComponent(order.id) %>" class="form-stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Status<select name="status" <%= order.status === 'cancelled' ? 'disabled' : '' %>><% ['received','packing','shipped','fulfilled','cancelled'].forEach((status) => { %><option value="<%= status %>" <%= order.status === status ? 'selected' : '' %>><%= statusLabel(status) %></option><% }) %></select><% if (order.status === 'cancelled') { %><input type="hidden" name="status" value="cancelled"><% } %></label>
+          <label>Tracking URL<input type="url" name="tracking_url" value="<%= order.trackingUrl || '' %>"></label>
+          <label>Admin note<textarea name="admin_note" rows="4"><%= order.adminNote || '' %></textarea></label>
+          <button class="button button-primary" type="submit">Update order</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</section>
+<%- include('../partials/footer') %>
