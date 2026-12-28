@@ -782,9 +782,47 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
   });
 
   router.get("/orders", requirePermission("orders.manage"), async (req, res) => {
-    const [orders, users] = await Promise.all([store.list("order"), store.list("user")]);
-    const rows = sortNewest(orders).map((order) => ({ ...order, maker: users.find((user) => user.id === order.userId) }));
-    res.render("admin/orders", { title: "Manage orders", orders: rows });
+    const canViewGrants = hasPermission(req.user, "projects.review");
+    const [orders, users, grants, projects] = await Promise.all([
+      store.list("order"), store.list("user"),
+      canViewGrants ? store.list("funding_request") : Promise.resolve([]),
+      canViewGrants ? store.list("project") : Promise.resolve([]),
+    ]);
+    const usersById = new Map(users.map((user) => [user.id, user]));
+    const projectsById = new Map(projects.map((project) => [project.id, project]));
+    const entries = [
+      ...orders.map((order) => ({
+        id: order.id, type: "order", maker: usersById.get(order.userId),
+        name: (order.items || []).map((item) => `${item.quantity} × ${item.name}`).join(", ") || order.id,
+        status: order.status, finished: ["fulfilled", "cancelled"].includes(order.status),
+        amount: `${order.total} hertz`, date: order.createdAt,
+        href: `/admin/orders/${encodeURIComponent(order.id)}`,
+      })),
+      ...grants.filter((grant) => ["approved", "issued"].includes(grant.status)).map((grant) => ({
+        id: grant.id, type: "grant", maker: usersById.get(grant.userId),
+        name: projectsById.get(grant.projectId)?.title || grant.projectId,
+        status: grant.status, finished: grant.status === "issued",
+        amount: `$${Number(grant.review?.approvedUsd ?? grant.review?.approvedHertz ?? grant.requestedUsd ?? 0).toFixed(2)} USD`,
+        date: grant.issuedAt || grant.fundingReceivedAt || grant.updatedAt || grant.createdAt,
+        href: `/admin/funding/${encodeURIComponent(grant.id)}`,
+      })),
+    ].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const view = ["open", "finished", "all"].includes(req.query.view) ? req.query.view : "open";
+    const type = canViewGrants && ["all", "order", "grant"].includes(req.query.type) ? req.query.type : "all";
+    const query = String(req.query.q || "").trim().slice(0, 100);
+    const matching = entries.filter((entry) =>
+      (type === "all" || entry.type === type) &&
+      (!query || [entry.id, entry.name, entry.maker?.name, entry.maker?.email].some((value) => String(value || "").toLowerCase().includes(query.toLowerCase()))));
+    const counts = { open: matching.filter((entry) => !entry.finished).length, finished: matching.filter((entry) => entry.finished).length, all: matching.length };
+    const visible = matching.filter((entry) => view === "all" || entry.finished === (view === "finished"));
+    res.render("admin/orders", { title: "Manage orders", entries: visible, counts, filters: { view, type, query }, canViewGrants });
+  });
+
+  router.get("/orders/:id", requirePermission("orders.manage"), async (req, res) => {
+    const order = await store.get("order", req.params.id);
+    if (!order) return res.sendStatus(404);
+    const maker = await store.get("user", order.userId);
+    res.render("admin/order-detail", { title: `Order ${order.id}`, order, maker });
   });
 
   router.post("/orders/:id", requirePermission("orders.manage"), requireCsrf, async (req, res) => {
@@ -795,7 +833,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
     const requestedStatus = allowedStatuses.includes(req.body.status) ? req.body.status : existing.status;
     if (existing.status === "cancelled" && requestedStatus !== "cancelled") {
       setFlash(res, "error", "A refunded order cannot be reopened. Create a new order instead.");
-      return res.redirect("/admin/orders");
+      return res.redirect(`/admin/orders/${encodeURIComponent(existing.id)}`);
     }
     const previousStatus = existing.status;
     const order = await store.withLock(`order:${existing.id}`, async () => {
@@ -840,7 +878,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
       metadata: { refunded: Boolean(order.refundedAt && !before.refundedAt) },
     });
     setFlash(res, "success", order.status === "cancelled" ? `Order ${order.id} cancelled and refunded.` : `Order ${order.id} updated.`);
-    res.redirect("/admin/orders");
+    res.redirect(`/admin/orders/${encodeURIComponent(order.id)}`);
   });
 
   router.get("/shop", requirePermission("shop.manage"), async (req, res) => {
