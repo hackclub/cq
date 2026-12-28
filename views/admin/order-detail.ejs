@@ -10,6 +10,7 @@
         <% if (order.shipping?.countryPolicy) { %><div class="config-note"><strong><%= statusLabel(order.shipping.countryPolicy.fulfilmentMode) %>:</strong> <%= order.shipping.countryPolicy.fulfilmentNote %></div><% } %>
         <% if (order.refundedAt) { %><div class="config-note"><strong>Refunded:</strong> <%= formatDateTime(order.refundedAt) %>. Stock and hertz were restored.</div><% } %>
         <% if (order.fulfilledAt) { %><div class="config-note"><strong>Fulfilled:</strong> by <%= order.fulfilledByName || 'an organizer' %> on <%= formatDateTime(order.fulfilledAt) %>.</div><% } %>
+        <div class="program-value-block"><h3>Program value</h3><p><%= Number(programValue.hours.toFixed(2)) %> hours equivalent for this <%= order.total %> Hertz order.</p><dl class="admin-detail-list"><div><dt>$5/hr target</dt><dd><%= formatUsd(programValue.targetUsd) %></dd></div><div><dt>$8.50/hr technical equivalent</dt><dd><%= formatUsd(programValue.technicalUsd) %></dd></div><% if (makerFunding) { %><div><dt>Maker target left (est.)</dt><dd><%= formatUsd(makerFunding.remainingTargetUsd) %></dd></div><% } %></dl><% if (makerFunding) { %><p>Target left uses approved hours and issued grant design time, less issued grants and non-cancelled shop orders. Shop Hertz is a planning value, not the actual item cost.</p><% } %></div>
       </section>
       <section class="panel"><div class="panel-heading"><h2>Manage order</h2></div>
         <form method="post" action="/admin/orders/<%= encodeURIComponent(order.id) %>" class="form-stack">
