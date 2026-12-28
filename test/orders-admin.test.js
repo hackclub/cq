@@ -18,8 +18,9 @@ test("orders queue separates open work from finished orders and issued grants", 
     await store.put("order", id, { id, userId: "maker", status, total: 20, items: [{ productId: "kit", name: "Antenna kit", unitPrice: 20, quantity: 1 }], shipping, createdAt: timestamp, updatedAt: timestamp });
   }
   await store.put("project", "project_1", { id: "project_1", title: "Portable receiver", userId: "maker", createdAt: timestamp, updatedAt: timestamp });
+  await store.put("submission", "approved_build", { id: "approved_build", projectId: "project_1", decision: "approved", review: { approved_minutes: 120 }, createdAt: timestamp, updatedAt: timestamp });
   for (const [id, status] of [["pending_grant", "approved"], ["issued_grant", "issued"]]) {
-    await store.put("funding_request", id, { id, projectId: "project_1", userId: "maker", status, review: { approvedUsd: 75 }, createdAt: timestamp, updatedAt: timestamp, ...(status === "issued" ? { issuedAt: timestamp } : {}) });
+    await store.put("funding_request", id, { id, projectId: "project_1", userId: "maker", status, designMinutes: 900, review: { approvedUsd: 75 }, createdAt: timestamp, updatedAt: timestamp, ...(status === "issued" ? { issuedAt: timestamp } : {}) });
   }
 
   const agent = request.agent(app);
@@ -30,6 +31,9 @@ test("orders queue separates open work from finished orders and issued grants", 
   assert.match(open.text, /open_order/);
   assert.match(open.text, /pending_grant/);
   assert.match(open.text, /Ready to issue/);
+  assert.match(open.text, /\$34\.00/);
+  assert.match(open.text, /\$127\.50/);
+  assert.match(open.text, /-\$30\.00/);
   assert.doesNotMatch(open.text, /done_order|refunded_order|issued_grant/);
 
   const finished = await agent.get("/admin/orders?view=finished").expect(200);
@@ -45,6 +49,13 @@ test("orders queue separates open work from finished orders and issued grants", 
 
   const detail = await agent.get("/admin/orders/open_order").expect(200);
   assert.match(detail.text, /1 Test Road/);
+  assert.match(detail.text, /4 hours equivalent/);
+  assert.match(detail.text, /\$34\.00/);
+  assert.match(detail.text, /-\$30\.00/);
+  const grantDetail = await agent.get("/admin/funding/issued_grant").expect(200);
+  assert.match(grantDetail.text, /15 documented design hours/);
+  assert.match(grantDetail.text, /\$127\.50/);
+  assert.match(grantDetail.text, /-\$30\.00/);
   await agent.post("/admin/orders/open_order").type("form").send({ _csrf: csrf(detail.text), status: "fulfilled" }).expect(302).expect("Location", "/admin/orders/open_order");
   assert.equal((await store.get("order", "open_order")).status, "fulfilled");
   const after = await agent.get("/admin/orders").expect(200);

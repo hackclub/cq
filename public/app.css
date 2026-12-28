@@ -1879,15 +1879,43 @@ body.is-loading .nav-loading { opacity: 1; }
   align-items: start;
 }
 
+.order-queue-table {
+  min-width: 1050px;
+}
+
 .order-queue-table td {
   vertical-align: middle;
 }
 
 .order-queue-table td:first-child small,
-.order-queue-table td:nth-child(2) small {
+.order-queue-table td:nth-child(2) small,
+.order-queue-table td:nth-child(6) small {
   display: block;
   margin-top: 4px;
   color: var(--dim);
+}
+
+.order-queue-table td:nth-child(6) strong:not(:first-child) {
+  display: block;
+  margin-top: 8px;
+}
+
+.program-value-block {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line2);
+}
+
+.program-value-block h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.program-value-block p {
+  color: var(--dim);
+  font-size: 9px;
+  line-height: 1.5;
 }
 
 .order-filter-form {

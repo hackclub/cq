@@ -4,6 +4,7 @@ import { hasPermission, requireOrganizer, requirePermission, requireCsrf, roleDe
 import { writeAudit } from "../audit.js";
 import { nowIso, randomId, setFlash } from "../utils.js";
 import { ANALYTICS_RANGES, buildAnalytics } from "../analytics.js";
+import { formatUsd, grantProgramValue, makerFundingSummaries, orderProgramValue } from "../order-funding.js";
 
 function sortNewest(items) {
   return [...items].sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
@@ -306,12 +307,14 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
   router.get("/funding/:id", requirePermission("projects.review"), async (req, res) => {
     const request = await store.get("funding_request", req.params.id);
     if (!request) return res.sendStatus(404);
-    const [project, maker, actions] = await Promise.all([
+    const [project, maker, actions, projects, submissions, grants, orders] = await Promise.all([
       store.get("project", request.projectId), store.get("user", request.userId), store.list("review_action"),
+      store.list("project"), store.list("submission"), store.list("funding_request"), store.list("order"),
     ]);
     const grantIssuers = new Set((config.grantIssuerEmails.length ? config.grantIssuerEmails : config.adminEmails));
     const canIssueFunding = grantIssuers.has(String(req.user.email || "").toLowerCase());
-    res.render("admin/funding-detail", { title: "Hardware funding review", request, project, maker, canIssueFunding, actions: sortNewest(actions.filter((item) => item.fundingRequestId === request.id)) });
+    const makerFunding = makerFundingSummaries({ projects, submissions, grants, orders }).get(request.userId);
+    res.render("admin/funding-detail", { title: "Hardware funding review", request, project, maker, canIssueFunding, makerFunding, programValue: grantProgramValue(request), formatUsd, actions: sortNewest(actions.filter((item) => item.fundingRequestId === request.id)) });
   });
 
   router.post("/funding/:id/decision", requirePermission("projects.review"), requireCsrf, async (req, res) => {
@@ -783,19 +786,21 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
 
   router.get("/orders", requirePermission("orders.manage"), async (req, res) => {
     const canViewGrants = hasPermission(req.user, "projects.review");
-    const [orders, users, grants, projects] = await Promise.all([
+    const [orders, users, grants, projects, submissions] = await Promise.all([
       store.list("order"), store.list("user"),
       canViewGrants ? store.list("funding_request") : Promise.resolve([]),
       canViewGrants ? store.list("project") : Promise.resolve([]),
+      canViewGrants ? store.list("submission") : Promise.resolve([]),
     ]);
     const usersById = new Map(users.map((user) => [user.id, user]));
     const projectsById = new Map(projects.map((project) => [project.id, project]));
+    const makerFunding = canViewGrants ? makerFundingSummaries({ projects, submissions, grants, orders }) : new Map();
     const entries = [
       ...orders.map((order) => ({
         id: order.id, type: "order", maker: usersById.get(order.userId),
         name: (order.items || []).map((item) => `${item.quantity} × ${item.name}`).join(", ") || order.id,
         status: order.status, finished: ["fulfilled", "cancelled"].includes(order.status),
-        amount: `${order.total} hertz`, date: order.createdAt,
+        amount: `${order.total} hertz`, programValue: orderProgramValue(order), makerFunding: makerFunding.get(order.userId), date: order.createdAt,
         href: `/admin/orders/${encodeURIComponent(order.id)}`,
       })),
       ...grants.filter((grant) => ["approved", "issued"].includes(grant.status)).map((grant) => ({
@@ -803,6 +808,7 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
         name: projectsById.get(grant.projectId)?.title || grant.projectId,
         status: grant.status, finished: grant.status === "issued",
         amount: `$${Number(grant.review?.approvedUsd ?? grant.review?.approvedHertz ?? grant.requestedUsd ?? 0).toFixed(2)} USD`,
+        programValue: grantProgramValue(grant), makerFunding: makerFunding.get(grant.userId),
         date: grant.issuedAt || grant.fundingReceivedAt || grant.updatedAt || grant.createdAt,
         href: `/admin/funding/${encodeURIComponent(grant.id)}`,
       })),
@@ -815,14 +821,19 @@ export function adminRoutes({ store, config, ariClient, hackatimeClient, githubC
       (!query || [entry.id, entry.name, entry.maker?.name, entry.maker?.email].some((value) => String(value || "").toLowerCase().includes(query.toLowerCase()))));
     const counts = { open: matching.filter((entry) => !entry.finished).length, finished: matching.filter((entry) => entry.finished).length, all: matching.length };
     const visible = matching.filter((entry) => view === "all" || entry.finished === (view === "finished"));
-    res.render("admin/orders", { title: "Manage orders", entries: visible, counts, filters: { view, type, query }, canViewGrants });
+    res.render("admin/orders", { title: "Manage orders", entries: visible, counts, filters: { view, type, query }, canViewGrants, formatUsd });
   });
 
   router.get("/orders/:id", requirePermission("orders.manage"), async (req, res) => {
     const order = await store.get("order", req.params.id);
     if (!order) return res.sendStatus(404);
     const maker = await store.get("user", order.userId);
-    res.render("admin/order-detail", { title: `Order ${order.id}`, order, maker });
+    const canViewFundingContext = hasPermission(req.user, "projects.review");
+    const [projects, submissions, grants, orders] = canViewFundingContext
+      ? await Promise.all([store.list("project"), store.list("submission"), store.list("funding_request"), store.list("order")])
+      : [[], [], [], []];
+    const makerFunding = canViewFundingContext ? makerFundingSummaries({ projects, submissions, grants, orders }).get(order.userId) : null;
+    res.render("admin/order-detail", { title: `Order ${order.id}`, order, maker, makerFunding, programValue: orderProgramValue(order), formatUsd });
   });
 
   router.post("/orders/:id", requirePermission("orders.manage"), requireCsrf, async (req, res) => {
