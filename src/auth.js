@@ -182,6 +182,7 @@ async function upsertUserOnce(store, config, profile) {
     const byUpdatedAt = String(right.updatedAt || "").localeCompare(String(left.updatedAt || ""));
     return byUpdatedAt || String(left.id).localeCompare(String(right.id));
   })[0];
+  const priorChannelLeave = matches.find((candidate) => candidate.cqChannelLeftAt);
   const timestamp = nowIso();
   const existingRoles = userRoles(existing || {});
   const roles = config.adminEmails.includes(email)
@@ -211,6 +212,11 @@ async function upsertUserOnce(store, config, profile) {
     postalCode: addressValue("postal_code", existing?.postalCode || ""),
     addressCountry: addressValue("country", existing?.addressCountry || ""),
     slackId: claimedText("slack_id", existing?.slackId || ""),
+    cqChannelInviteState: priorChannelLeave ? "left" : existing?.cqChannelInviteState ?? (existing ? null : "pending"),
+    cqChannelInviteSource: existing?.cqChannelInviteSource ?? (existing ? null : "signup"),
+    cqChannelJoinedAt: existing?.cqChannelJoinedAt ?? null,
+    cqChannelLeftAt: priorChannelLeave?.cqChannelLeftAt ?? existing?.cqChannelLeftAt ?? null,
+    cqChannelWelcomeSentAt: existing?.cqChannelWelcomeSentAt ?? null,
     verificationStatus: claimedText("verification_status", existing?.verificationStatus || "unknown") || "unknown",
     yswsEligible:
       typeof profile.ysws_eligible === "boolean" ? profile.ysws_eligible : existing?.yswsEligible ?? null,

@@ -38,6 +38,8 @@ export function getConfig(overrides = {}) {
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean),
     slackBotToken: overrides.slackBotToken ?? process.env.SLACK_BOT_TOKEN ?? "",
+    slackCqChannelId: overrides.slackCqChannelId ?? process.env.SLACK_CQ_CHANNEL_ID ?? "",
+    slackSigningSecret: overrides.slackSigningSecret ?? process.env.SLACK_SIGNING_SECRET ?? "",
     slackAdminChannelId: overrides.slackAdminChannelId ?? process.env.SLACK_ADMIN_CHANNEL_ID ?? "",
     slackSecurityUserId: overrides.slackSecurityUserId ?? process.env.SLACK_SECURITY_USER_ID ?? "",
     r2Endpoint: overrides.r2Endpoint ?? process.env.R2_ENDPOINT ?? "",
